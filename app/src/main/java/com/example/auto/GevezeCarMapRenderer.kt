@@ -37,6 +37,7 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import kotlin.math.log2
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 private val CAR_DEFAULT_TURKEY = GeoPoint(39.92077, 32.85411)
 private const val TILT_3D_DEGREES = 36f
@@ -102,6 +103,9 @@ class GevezeCarMapRenderer(
 
     private var latestSnapshot: CarCockpitSnapshot = CarCockpitSnapshot()
     private val darkFilter = createCarDarkFilter()
+    private var fallbackSurface: android.view.Surface? = null
+    private var fallbackWidth: Int = 0
+    private var fallbackHeight: Int = 0
 
     init {
         sessionLifecycle.addObserver(this)
@@ -133,16 +137,26 @@ class GevezeCarMapRenderer(
 
         tearDownSurface()
 
+        val started = runCatching { startVirtualMap(surfaceContainer) }.getOrDefault(false)
+        if (!started) {
+            fallbackSurface = surface
+            fallbackWidth = width
+            fallbackHeight = height
+            drawFallbackHud(surface, width, height)
+        } else {
+            fallbackSurface = null
+        }
+    }
+
+    private fun startVirtualMap(surfaceContainer: SurfaceContainer): Boolean {
+        val surface = surfaceContainer.surface ?: return false
+        val width = surfaceContainer.width
+        val height = surfaceContainer.height
+        val dpi = surfaceContainer.dpi
+
         val displayManager = carContext.getSystemService(DisplayManager::class.java)
-        virtualDisplay = displayManager.createVirtualDisplay(
-            "GevezeCarMapDisplay",
-            width,
-            height,
-            dpi,
-            surface,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
-        )
-        val display = virtualDisplay?.display ?: return
+        virtualDisplay = createCarVirtualDisplay(displayManager, width, height, dpi, surface)
+        val display = virtualDisplay?.display ?: return false
 
         val overscanW = (width * 1.72f).toInt()
         val overscanH = (height * 1.48f).toInt()
@@ -258,6 +272,53 @@ class GevezeCarMapRenderer(
             view.onResume()
             applyStateToMap(forceRouteUpdate = true)
         }
+        return mapView != null
+    }
+
+    private fun createCarVirtualDisplay(
+        displayManager: DisplayManager,
+        width: Int,
+        height: Int,
+        dpi: Int,
+        surface: android.view.Surface,
+    ): VirtualDisplay? {
+        val attempts = intArrayOf(
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION,
+            0,
+        )
+        attempts.forEach { flags ->
+            val created = runCatching {
+                displayManager.createVirtualDisplay(
+                    "GevezeCarMapDisplay",
+                    width,
+                    height,
+                    dpi,
+                    surface,
+                    flags,
+                )
+            }.getOrNull()
+            if (created != null) return created
+        }
+        return null
+    }
+
+    private fun drawFallbackHud(surface: android.view.Surface, width: Int, height: Int) {
+        val canvas = runCatching { surface.lockCanvas(null) }.getOrNull() ?: return
+        try {
+            canvas.drawColor(AndroidColor.rgb(10, 22, 26))
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = AndroidColor.WHITE
+                textSize = (height * 0.08f).coerceIn(28f, 64f)
+            }
+            val speed = latestSnapshot.gps.speedKmh.roundToInt()
+            canvas.drawText("$speed km/s", width * 0.08f, height * 0.42f, paint)
+            paint.textSize = (height * 0.045f).coerceIn(20f, 36f)
+            val dest = latestSnapshot.nav.activeRoute?.destinationTitle ?: "Geveze haritası"
+            canvas.drawText(dest, width * 0.08f, height * 0.54f, paint)
+        } finally {
+            runCatching { surface.unlockCanvasAndPost(canvas) }
+        }
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
@@ -359,6 +420,11 @@ class GevezeCarMapRenderer(
         }
         hudView?.updateSnapshot(latestSnapshot)
         applyStateToMap(forceRouteUpdate = false)
+        fallbackSurface?.let { surface ->
+            if (mapView == null) {
+                drawFallbackHud(surface, fallbackWidth, fallbackHeight)
+            }
+        }
     }
 
     private fun applyTileLayer() {
@@ -467,6 +533,7 @@ class GevezeCarMapRenderer(
         presentation = null
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
+        fallbackSurface = null
     }
 
     private fun createCarPuckDrawable(context: android.content.Context): BitmapDrawable {

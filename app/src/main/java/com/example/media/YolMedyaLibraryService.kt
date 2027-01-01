@@ -1,9 +1,11 @@
 package com.example.media
 
 import android.app.PendingIntent
+import android.app.SearchManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -86,6 +88,39 @@ class YolMedyaLibraryService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         return mediaLibrarySession
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
+            playFromSearch(intent.getStringExtra(SearchManager.QUERY).orEmpty())
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun playFromSearch(query: String) {
+        val radios = appContainer().channelsRepository.radios.value
+        if (radios.isEmpty()) return
+        val tr = java.util.Locale.forLanguageTag("tr-TR")
+        val q = query.trim().lowercase(tr)
+        val match = if (q.isBlank()) {
+            radios.first()
+        } else {
+            radios.firstOrNull {
+                it.name.lowercase(tr).contains(q) || it.category.lowercase(tr).contains(q)
+            } ?: radios.first()
+        }
+        val exo = player ?: return
+        exo.setMediaItem(buildRadioMediaItem(match, radios.indexOf(match) + 1))
+        exo.prepare()
+        exo.play()
+        appContainer().activePlayback.value = com.example.data.ActivePlayback(
+            kind = com.example.data.ActiveMediaKind.RADIO,
+            channelId = match.id,
+            title = match.name,
+            subtitle = "${match.category} • ${match.badgeText}",
+            isPlaying = true,
+            isBuffering = true,
+        )
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -186,7 +221,14 @@ class YolMedyaLibraryService : MediaLibraryService() {
                     .mapIndexed { i, ch -> buildRadioMediaItem(ch, i + 1) }
                 else -> emptyList()
             }
-            return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))
+            val safePageSize = pageSize.coerceAtLeast(1)
+            val from = (page.coerceAtLeast(0) * safePageSize).coerceAtMost(items.size)
+            val paged = if (pageSize <= 0 || pageSize == Int.MAX_VALUE) {
+                items
+            } else {
+                items.drop(from).take(safePageSize)
+            }
+            return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(paged), params))
         }
 
         override fun onGetItem(
@@ -199,7 +241,7 @@ class YolMedyaLibraryService : MediaLibraryService() {
             return if (idx >= 0) {
                 Futures.immediateFuture(LibraryResult.ofItem(buildRadioMediaItem(radios[idx], idx + 1), null))
             } else {
-                Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE))
+                Futures.immediateFuture(LibraryResult.ofError(androidx.media3.session.SessionError.ERROR_BAD_VALUE))
             }
         }
 

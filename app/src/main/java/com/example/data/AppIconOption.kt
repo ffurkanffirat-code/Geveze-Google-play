@@ -77,8 +77,12 @@ object AppIconManager {
         val pkg = context.packageName
         return AppIconOption.entries.firstOrNull { option ->
             runCatching {
-                pm.getComponentEnabledSetting(ComponentName(pkg, option.aliasClassName)) ==
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                when (pm.getComponentEnabledSetting(ComponentName(pkg, option.aliasClassName))) {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ->
+                        option == AppIconOption.CLASSIC_BLUE
+                    else -> false
+                }
             }.getOrDefault(false)
         } ?: AppIconOption.CLASSIC_BLUE
     }

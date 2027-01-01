@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.yolmedya.trauto"
     minSdk = 24
     targetSdk = 37
-    versionCode = 6
-    versionName = "6.0"
+    versionCode = 7
+    versionName = "7.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -58,6 +58,7 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+    isCoreLibraryDesugaringEnabled = true
   }
   buildFeatures {
     compose = true
@@ -126,6 +127,7 @@ dependencies {
   implementation(libs.androidx.media3.common)
   implementation(libs.osmdroid.android)
   implementation(libs.androidx.car.app)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)

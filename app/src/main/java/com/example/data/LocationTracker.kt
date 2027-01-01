@@ -38,8 +38,15 @@ class LocationTracker(private val context: Context) {
     val telemetry: StateFlow<GpsTelemetry> = _telemetry.asStateFlow()
 
     private var isTracking = false
+    private val trackingHolders = linkedSetOf<String>()
     private var lastGeocodeTime = 0L
     private var lastDistanceLocation: Location? = null
+
+    companion object {
+        const val HOLDER_PHONE = "phone"
+        const val HOLDER_AUTO = "auto"
+        const val HOLDER_DRIVE = "drive"
+    }
 
     private val fusedCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -71,7 +78,8 @@ class LocationTracker(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun startTracking() {
+    fun startTracking(holder: String = HOLDER_PHONE) {
+        trackingHolders.add(holder)
         val granted = hasLocationPermission()
         val enabled = isGpsProviderEnabled()
         _telemetry.update { it.copy(permissionGranted = granted, gpsEnabled = enabled) }
@@ -107,8 +115,9 @@ class LocationTracker(private val context: Context) {
         }
     }
 
-    fun stopTracking() {
-        if (!isTracking) return
+    fun stopTracking(holder: String = HOLDER_PHONE) {
+        trackingHolders.remove(holder)
+        if (trackingHolders.isNotEmpty() || !isTracking) return
         isTracking = false
         runCatching { fusedClient.removeLocationUpdates(fusedCallback) }
         runCatching { locationManager?.removeUpdates(fallbackListener) }

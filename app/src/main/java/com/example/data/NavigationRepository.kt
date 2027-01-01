@@ -173,6 +173,7 @@ class NavigationRepository(
                     distanceMeters = step.distance,
                     durationSeconds = step.duration,
                     location = NavPoint(loc[1], loc[0]),
+                    roundaboutExit = step.maneuver.exit,
                 )
             }
 

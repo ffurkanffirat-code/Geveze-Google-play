@@ -2,9 +2,11 @@ package com.example
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.ViewModelProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -80,6 +82,10 @@ class MainActivity : ComponentActivity() {
             val state by vm.uiState.collectAsStateWithLifecycle()
             val tvPlayer by vm.tvPlayer.collectAsStateWithLifecycle()
 
+            LaunchedEffect(Unit) {
+                vm.handleExternalNavigateIntent(intent)
+            }
+
             LaunchedEffect(state.orientationMode) {
                 requestedOrientation = when (state.orientationMode) {
                     OrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -96,6 +102,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ViewModelProvider(this)[MainViewModel::class.java].handleExternalNavigateIntent(intent)
     }
 }
 
@@ -114,6 +126,11 @@ private fun YolMedyaRoot(
     val themePickerTrigger by vm.openThemePickerTrigger.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
+
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 
     val isImmersiveFullscreen = state.isTvFullscreen || state.isYouTubeFullscreen
 
@@ -182,6 +199,12 @@ private fun YolMedyaRoot(
             }
         }.toTypedArray()
         permissionLauncher.launch(perms)
+    }
+
+    LaunchedEffect(Unit) {
+        if (!state.gpsTelemetry.permissionGranted) {
+            requestLocationPermissions()
+        }
     }
 
     val onTriggerVoiceCommand: () -> Unit = {

@@ -6,7 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.YolMedyaApp
+import com.example.auto.GevezeDriveService
 import com.example.data.ActiveMediaKind
+import com.example.data.LocationTracker
 import com.example.data.ActivePlayback
 import com.example.data.AiChatMessage
 import com.example.data.AiUiState
@@ -240,7 +242,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
 
     init {
         mediaManager.connectRadioSession()
-        locationTracker.startTracking()
+        locationTracker.startTracking(LocationTracker.HOLDER_PHONE)
         tts = runCatching { TextToSpeech(application.applicationContext, this) }.getOrNull()
 
         viewModelScope.launch {
@@ -448,13 +450,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
 
     fun onLocationPermissionResult(granted: Boolean) {
         if (granted) {
-            locationTracker.startTracking()
+            locationTracker.startTracking(LocationTracker.HOLDER_PHONE)
         }
     }
 
     fun onAppResumed() {
         if (locationTracker.hasLocationPermission()) {
-            locationTracker.startTracking()
+            locationTracker.startTracking(LocationTracker.HOLDER_PHONE)
         }
         voiceAssistant.onAppResumed()
     }
@@ -593,6 +595,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         }
     }
 
+    fun handleExternalNavigateIntent(intent: android.content.Intent?) {
+        val query = com.example.auto.GevezeAutoSupport.parseNavigateIntent(intent) ?: return
+        val gps = locationTracker.telemetry.value
+        viewModelScope.launch {
+            val direct = com.example.auto.GevezeAutoSupport.suggestionFromQuery(query)
+            if (direct != null) {
+                startNavigationTo(direct)
+                return@launch
+            }
+            val search = query.searchQuery?.trim().orEmpty()
+            if (search.length >= 2) {
+                navRepo.searchDestinations(
+                    query = search,
+                    originLat = gps.latitude,
+                    originLon = gps.longitude,
+                    nearByBias = false,
+                )
+                navRepo.state.value.searchResults.firstOrNull()?.let { startNavigationTo(it) }
+            }
+        }
+    }
+
     fun startNavigationTo(destination: NavDestinationSuggestion, onResult: (Boolean) -> Unit = {}) {
         val gps = locationTracker.telemetry.value
         lastSpokenStepKey = null
@@ -604,6 +628,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
             )
             if (ok) {
                 prefsRepo.setMap3dEnabled(true)
+                GevezeDriveService.start(getApplication())
             }
             onResult(ok)
         }
@@ -613,6 +638,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         lastSpokenStepKey = null
         tts?.stop()
         navRepo.stopNavigation()
+        GevezeDriveService.stop(getApplication())
     }
 
     fun clearNavigationSearch() {
@@ -841,6 +867,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
             if (started) {
                 prefsRepo.setMap3dEnabled(true)
                 lastSpokenStepKey = null
+                GevezeDriveService.start(getApplication())
                 respondByVoice("${best.title} için rota oluşturuldu.")
             } else {
                 respondByVoice("${best.title} rotası şu an hesaplanamadı.")
@@ -952,7 +979,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         voiceAssistant.release()
         tts?.stop()
         tts?.shutdown()
-        locationTracker.stopTracking()
+        locationTracker.stopTracking(LocationTracker.HOLDER_PHONE)
         obdManager.release()
         mediaManager.release()
         super.onCleared()

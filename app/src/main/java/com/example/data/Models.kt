@@ -130,6 +130,7 @@ data class NavStep(
     val distanceMeters: Double,
     val durationSeconds: Double,
     val location: NavPoint,
+    val roundaboutExit: Int? = null,
 )
 
 data class NavigationRoute(

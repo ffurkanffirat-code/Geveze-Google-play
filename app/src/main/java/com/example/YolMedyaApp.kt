@@ -11,7 +11,11 @@ import com.example.data.NavigationRepository
 import com.example.data.PreferencesRepository
 import com.example.data.WeatherRepository
 import com.example.obd.ObdManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import java.io.File
 
@@ -31,10 +35,15 @@ class YolMedyaApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         initOsmdroid()
         container = AppContainer(this)
+        appScope.launch {
+            runCatching { container.channelsRepository.refreshRadiosByPopularity() }
+        }
     }
 
     private fun initOsmdroid() {
