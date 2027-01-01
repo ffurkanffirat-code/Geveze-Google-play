@@ -5,8 +5,6 @@ import android.app.Presentation
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -27,10 +25,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.example.data.CockpitLayoutStyle
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import com.example.data.HdMapTiles
 import org.osmdroid.util.GeoPoint
-import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -41,34 +37,6 @@ import kotlin.math.roundToInt
 
 private val CAR_DEFAULT_TURKEY = GeoPoint(39.92077, 32.85411)
 private const val TILT_3D_DEGREES = 36f
-
-private val CAR_ESRI_SATELLITE: OnlineTileSourceBase = object : OnlineTileSourceBase(
-    "CarEsriSatellite",
-    0,
-    18,
-    256,
-    "",
-    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
-) {
-    override fun getTileURLString(pMapTileIndex: Long): String {
-        val z = MapTileIndex.getZoom(pMapTileIndex)
-        val x = MapTileIndex.getX(pMapTileIndex)
-        val y = MapTileIndex.getY(pMapTileIndex)
-        return "$baseUrl$z/$y/$x"
-    }
-}
-
-private fun createCarDarkFilter(): ColorMatrixColorFilter {
-    val matrix = ColorMatrix(
-        floatArrayOf(
-            -0.82f, 0f, 0f, 0f, 212f,
-            0f, -0.78f, 0f, 0f, 216f,
-            0f, 0f, -0.68f, 0f, 224f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    )
-    return ColorMatrixColorFilter(matrix)
-}
 
 /**
  * Renders the live interactive OSMDroid MapView in overscanned 3D perspective driving tilt
@@ -102,7 +70,6 @@ class GevezeCarMapRenderer(
         private set
 
     private var latestSnapshot: CarCockpitSnapshot = CarCockpitSnapshot()
-    private val darkFilter = createCarDarkFilter()
     private var fallbackSurface: android.view.Surface? = null
     private var fallbackWidth: Int = 0
     private var fallbackHeight: Int = 0
@@ -165,12 +132,7 @@ class GevezeCarMapRenderer(
         presentation = Presentation(carContext, display).apply {
             val view = MapView(context).apply {
                 layoutParams = FrameLayout.LayoutParams(overscanW, overscanH, Gravity.TOP or Gravity.START)
-                setUseDataConnection(true)
-                isTilesScaledToDpi = true
-                isHorizontalMapRepetitionEnabled = false
-                isVerticalMapRepetitionEnabled = false
-                minZoomLevel = 3.0
-                maxZoomLevel = 19.0
+                HdMapTiles.configure(this)
                 zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
 
                 cameraDistance = max(width, height) * 4.5f
@@ -199,9 +161,10 @@ class GevezeCarMapRenderer(
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                     icon = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
-                        setSize(44, 44)
+                        val pin = (32f * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+                        setSize(pin, pin)
                         setColor(AndroidColor.rgb(255, 77, 90))
-                        setStroke(7, AndroidColor.WHITE)
+                        setStroke((3.5f * context.resources.displayMetrics.density).toInt().coerceAtLeast(6), AndroidColor.WHITE)
                     }
                     isEnabled = false
                 }
@@ -432,14 +395,13 @@ class GevezeCarMapRenderer(
         val map = mapView ?: return
         val dark = carContext.isDarkMode || !latestSnapshot.layoutStyle.useLightMap
         map.setBackgroundColor(if (dark) AndroidColor.rgb(9, 17, 28) else AndroidColor.rgb(218, 229, 242))
-        if (useSatellite) {
-            map.setTileSource(CAR_ESRI_SATELLITE)
-            map.overlayManager.tilesOverlay.setColorFilter(null)
-        } else {
-            map.setTileSource(TileSourceFactory.MAPNIK)
-            map.overlayManager.tilesOverlay.setColorFilter(if (dark) darkFilter else null)
-        }
-        map.invalidate()
+        HdMapTiles.apply(
+            map = map,
+            satelliteLayer = useSatellite,
+            darkTiles = dark,
+            lightFilter = null,
+            darkFilter = null,
+        )
     }
 
     private fun applyHorizonGradient() {
@@ -495,10 +457,10 @@ class GevezeCarMapRenderer(
             userMarker?.apply {
                 isEnabled = true
                 position = pt
-                rotation = if (is3dMode && (nav.isNavigating || gps.speedKmh >= 4f)) 0f else -gps.headingDeg
+                rotation = if (!gps.hasHeading || (is3dMode && (nav.isNavigating || gps.speedKmh >= 4f))) 0f else -gps.headingDeg
             }
             if (followGps) {
-                if (is3dMode && (nav.isNavigating || gps.speedKmh >= 4f)) {
+                if (gps.hasHeading && is3dMode && (nav.isNavigating || gps.speedKmh >= 4f)) {
                     map.mapOrientation = -gps.headingDeg
                 } else if (!is3dMode) {
                     map.mapOrientation = 0f
@@ -522,6 +484,7 @@ class GevezeCarMapRenderer(
         hudView = null
         horizonView = null
         runCatching {
+            mapView?.let { HdMapTiles.clearOverlays(it) }
             mapView?.onPause()
             mapView?.onDetach()
         }
@@ -538,19 +501,23 @@ class GevezeCarMapRenderer(
     }
 
     private fun createCarPuckDrawable(context: android.content.Context): BitmapDrawable {
-        val size = 96
+        val density = context.resources.displayMetrics.density
+        val size = (64f * density).toInt().coerceAtLeast(128)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        bitmap.density = context.resources.displayMetrics.densityDpi
         val canvas = Canvas(bitmap)
         val cx = size / 2f
         val cy = size / 2f
-        canvas.drawCircle(cx, cy + 7f, 29f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(128, 0, 0, 0) })
-        canvas.drawCircle(cx, cy, 42f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(95, 34, 211, 238) })
-        canvas.drawCircle(cx, cy, 26f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE })
+        val unit = size / 96f
+        canvas.drawCircle(cx, cy + 7f * unit, 29f * unit, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(128, 0, 0, 0) })
+        canvas.drawCircle(cx, cy, 42f * unit, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(95, 34, 211, 238) })
+        canvas.drawCircle(cx, cy, 26f * unit, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE })
+        canvas.drawCircle(cx, cy, 18f * unit, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.rgb(6, 24, 36) })
         val arrow = Path().apply {
-            moveTo(cx, cy - 18f)
-            lineTo(cx + 13f, cy + 13f)
-            lineTo(cx, cy + 5f)
-            lineTo(cx - 13f, cy + 13f)
+            moveTo(cx, cy - 18f * unit)
+            lineTo(cx + 13f * unit, cy + 13f * unit)
+            lineTo(cx, cy + 5f * unit)
+            lineTo(cx - 13f * unit, cy + 13f * unit)
             close()
         }
         canvas.drawPath(arrow, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.rgb(6, 182, 212) })

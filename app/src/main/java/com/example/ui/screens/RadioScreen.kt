@@ -151,7 +151,7 @@ fun RadioScreen(
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = "Türkiye Canlı Radyo",
+                                text = "Türkiye Canlı Radyo · ${state.radios.size} istasyon · HD",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                             )

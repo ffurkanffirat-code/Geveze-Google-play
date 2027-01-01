@@ -181,7 +181,11 @@ fun TvScreen(
                                 modifier = Modifier.size(7.dp).clip(CircleShape).background(LiveCrimson),
                             )
                             Text(
-                                text = activeChannel?.name ?: "Canlı TV",
+                                text = listOfNotNull(
+                                    activeChannel?.name ?: "Canlı TV",
+                                    activeChannel?.category,
+                                    "HD",
+                                ).joinToString(" · "),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
                                 maxLines = 1,

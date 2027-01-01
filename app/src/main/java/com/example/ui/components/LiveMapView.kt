@@ -74,6 +74,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.data.GpsTelemetry
+import com.example.data.HdMapTiles
 import com.example.data.ManeuverType
 import com.example.data.MapDisplayMode
 import com.example.data.MapPaletteMode
@@ -84,11 +85,7 @@ import com.example.ui.theme.LiveCrimson
 import com.example.ui.theme.NavBlue
 import com.example.ui.theme.SmokedGlassBorder
 import com.example.ui.theme.SmokedGlassSlate
-import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
-import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -119,51 +116,6 @@ class LiveMapHandle internal constructor(
     fun recenter() = onRecenter()
     fun cycleLayer() = onCycleLayer()
 }
-
-private val ESRI_SATELLITE_TILES: OnlineTileSourceBase = object : OnlineTileSourceBase(
-    "EsriWorldImagery",
-    0,
-    18,
-    256,
-    "",
-    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
-) {
-    override fun getTileURLString(pMapTileIndex: Long): String {
-        val z = MapTileIndex.getZoom(pMapTileIndex)
-        val x = MapTileIndex.getX(pMapTileIndex)
-        val y = MapTileIndex.getY(pMapTileIndex)
-        // ArcGIS REST tiles use {z}/{y}/{x} order
-        return "$baseUrl$z/$y/$x"
-    }
-}
-
-private val APPLE_VOYAGER_TILES = XYTileSource(
-    "CartoVoyagerApple",
-    0,
-    19,
-    256,
-    ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
-    ),
-    "© OpenStreetMap © CARTO",
-)
-
-private val CARTO_DARK_TILES = XYTileSource(
-    "CartoDarkMatter",
-    0,
-    19,
-    256,
-    ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/dark_all/",
-        "https://b.basemaps.cartocdn.com/dark_all/",
-        "https://c.basemaps.cartocdn.com/dark_all/",
-    ),
-    "© OpenStreetMap © CARTO",
-)
 
 /**
  * Soft Apple Maps-inspired daytime palette: crisp alabaster roads, subtle warm land,
@@ -244,13 +196,15 @@ fun LiveMapView(
 
     val appleLightFilter = remember { createAppleLightFilter() }
     val appleDarkFilter = remember { createAppleDarkFilter() }
-    val navPuckIcon = remember(context) { createNavigationPuckDrawable(context) }
-    val destinationPin = remember(context) {
+    val markerDensity = context.resources.displayMetrics.density
+    val navPuckIcon = remember(context, markerDensity) { createNavigationPuckDrawable(context, markerDensity) }
+    val destinationPin = remember(context, markerDensity) {
+        val pin = (28f * markerDensity).toInt().coerceAtLeast(42)
         GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setSize(42, 42)
+            setSize(pin, pin)
             setColor(AndroidColor.rgb(255, 77, 90))
-            setStroke(7, AndroidColor.WHITE)
+            setStroke((3.5f * markerDensity).toInt().coerceAtLeast(5), AndroidColor.WHITE)
         }
     }
 
@@ -323,29 +277,15 @@ fun LiveMapView(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                         )
                         setBackgroundColor(if (isDarkMode) AndroidColor.rgb(14, 22, 36) else AndroidColor.rgb(230, 237, 245))
-                        setUseDataConnection(true)
-                        setMultiTouchControls(true)
-                        isTilesScaledToDpi = true
-                        isHorizontalMapRepetitionEnabled = false
-                        isVerticalMapRepetitionEnabled = false
-                        minZoomLevel = 3.0
-                        maxZoomLevel = 19.0
+                        HdMapTiles.configure(this)
                         zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
-
-                        when (activeLayer) {
-                            MapLayerStyle.STREET, MapLayerStyle.CARTO -> {
-                                setTileSource(if (useDarkTiles) CARTO_DARK_TILES else APPLE_VOYAGER_TILES)
-                                overlayManager.tilesOverlay.setColorFilter(if (useDarkTiles) appleDarkFilter else appleLightFilter)
-                            }
-                            MapLayerStyle.SATELLITE -> {
-                                setTileSource(ESRI_SATELLITE_TILES)
-                                overlayManager.tilesOverlay.setColorFilter(null)
-                            }
-                        }
-                        overlayManager.tilesOverlay.loadingBackgroundColor =
-                            if (useDarkTiles) AndroidColor.rgb(21, 31, 46) else AndroidColor.rgb(242, 241, 236)
-                        overlayManager.tilesOverlay.loadingLineColor =
-                            if (useDarkTiles) AndroidColor.rgb(38, 55, 78) else AndroidColor.rgb(220, 226, 232)
+                        HdMapTiles.apply(
+                            map = this,
+                            satelliteLayer = activeLayer == MapLayerStyle.SATELLITE,
+                            darkTiles = useDarkTiles,
+                            lightFilter = appleLightFilter,
+                            darkFilter = appleDarkFilter,
+                        )
                         lastAppliedLayer.value = activeLayer to useDarkTiles
 
                         val startPt = if (telemetry.latitude != null && telemetry.longitude != null) {
@@ -444,16 +384,13 @@ fun LiveMapView(
                     val desiredKey = activeLayer to useDarkTiles
                     if (lastAppliedLayer.value != desiredKey) {
                         lastAppliedLayer.value = desiredKey
-                        when (activeLayer) {
-                            MapLayerStyle.STREET, MapLayerStyle.CARTO -> {
-                                view.setTileSource(if (useDarkTiles) CARTO_DARK_TILES else APPLE_VOYAGER_TILES)
-                                view.overlayManager.tilesOverlay.setColorFilter(if (useDarkTiles) appleDarkFilter else appleLightFilter)
-                            }
-                            MapLayerStyle.SATELLITE -> {
-                                view.setTileSource(ESRI_SATELLITE_TILES)
-                                view.overlayManager.tilesOverlay.setColorFilter(null)
-                            }
-                        }
+                        HdMapTiles.apply(
+                            map = view,
+                            satelliteLayer = activeLayer == MapLayerStyle.SATELLITE,
+                            darkTiles = useDarkTiles,
+                            lightFilter = appleLightFilter,
+                            darkFilter = appleDarkFilter,
+                        )
                         view.invalidate()
                     }
 
@@ -496,13 +433,13 @@ fun LiveMapView(
                         userMarkerRef.value?.apply {
                             isEnabled = true
                             position = pt
-                            rotation = if (navigationState.is3dEnabled) 0f else -telemetry.headingDeg
+                            rotation = if (!telemetry.hasHeading || navigationState.is3dEnabled) 0f else -telemetry.headingDeg
                         }
                         if (followGps) {
                             if (view.zoomLevelDouble < 13.0) {
                                 view.controller.setZoom(if (navigationState.isNavigating) 16.2 else 15.6)
                             }
-                            if (navigationState.is3dEnabled && (telemetry.speedKmh >= 4f || navigationState.isNavigating)) {
+                            if (telemetry.hasHeading && navigationState.is3dEnabled && (telemetry.speedKmh >= 4f || navigationState.isNavigating)) {
                                 view.mapOrientation = -telemetry.headingDeg
                             } else if (!navigationState.is3dEnabled) {
                                 view.mapOrientation = 0f
@@ -517,6 +454,7 @@ fun LiveMapView(
                 },
                 onRelease = { view ->
                     runCatching {
+                        HdMapTiles.clearOverlays(view)
                         view.onPause()
                         view.onDetach()
                     }
@@ -966,44 +904,48 @@ private fun formatDistance(meters: Double): String {
     }
 }
 
-private fun createNavigationPuckDrawable(context: android.content.Context): BitmapDrawable {
-    val size = 84
+private fun createNavigationPuckDrawable(context: android.content.Context, density: Float): BitmapDrawable {
+    val size = (56f * density).toInt().coerceAtLeast(112)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    bitmap.density = context.resources.displayMetrics.densityDpi
     val canvas = Canvas(bitmap)
     val cx = size / 2f
     val cy = size / 2f
+    val unit = size / 84f
 
-    // Ground drop shadow for 3D depth
-    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(110, 0, 0, 0)
+    val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        color = AndroidColor.argb(120, 0, 0, 0)
         style = Paint.Style.FILL
     }
-    canvas.drawCircle(cx, cy + 5f, 26f, shadowPaint)
+    canvas.drawCircle(cx, cy + 5f * unit, 26f * unit, shadowPaint)
 
-    // Glowing cyan radar halo
     val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(85, 56, 189, 248)
+        color = AndroidColor.argb(90, 56, 189, 248)
         style = Paint.Style.FILL
     }
-    canvas.drawCircle(cx, cy, 38f, glowPaint)
+    canvas.drawCircle(cx, cy, 38f * unit, glowPaint)
 
-    // Crisp white puck ring
     val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.WHITE
         style = Paint.Style.FILL
     }
-    canvas.drawCircle(cx, cy, 24f, ringPaint)
+    canvas.drawCircle(cx, cy, 24f * unit, ringPaint)
 
-    // Directional 3D chevron arrow pointing forward
+    val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.rgb(8, 28, 46)
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, 18f * unit, corePaint)
+
     val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(14, 165, 233)
+        color = AndroidColor.rgb(56, 189, 248)
         style = Paint.Style.FILL
     }
     val path = Path().apply {
-        moveTo(cx, cy - 16f)
-        lineTo(cx + 12f, cy + 12f)
-        lineTo(cx, cy + 5f)
-        lineTo(cx - 12f, cy + 12f)
+        moveTo(cx, cy - 16f * unit)
+        lineTo(cx + 12f * unit, cy + 12f * unit)
+        lineTo(cx, cy + 5f * unit)
+        lineTo(cx - 12f * unit, cy + 12f * unit)
         close()
     }
     canvas.drawPath(path, arrowPaint)
