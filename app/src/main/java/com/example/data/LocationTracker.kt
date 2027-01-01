@@ -119,16 +119,18 @@ class LocationTracker(private val context: Context) {
 
     fun hasHolder(holder: String): Boolean = holder in trackingHolders
 
-    suspend fun awaitCoordinates(timeoutMs: Long = 10_000L): Pair<Double, Double>? {
+    suspend fun awaitCoordinates(timeoutMs: Long? = 10_000L): Pair<Double, Double>? {
         telemetry.value.let { current ->
             val lat = current.latitude
             val lon = current.longitude
             if (lat != null && lon != null) return lat to lon
         }
-        return withTimeoutOrNull(timeoutMs) {
+        val awaitFix: suspend () -> Pair<Double, Double> = {
             val fix = telemetry.first { it.latitude != null && it.longitude != null }
             fix.latitude!! to fix.longitude!!
         }
+        // A null timeout keeps an external route waiting through the permission prompt and a cold GPS fix.
+        return if (timeoutMs == null) awaitFix() else withTimeoutOrNull(timeoutMs) { awaitFix() }
     }
 
     fun stopTracking(holder: String = HOLDER_PHONE) {

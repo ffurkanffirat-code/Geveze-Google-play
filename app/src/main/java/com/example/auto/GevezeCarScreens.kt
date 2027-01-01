@@ -57,6 +57,8 @@ class GevezeNavigationScreen(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var activeStyle = com.example.data.CockpitLayoutStyle.MINI_SATELLITE
+    private var navigateJob: kotlinx.coroutines.Job? = null
+    private var pendingNavigateQuery: GeoNavQuery? = null
 
     init {
         scope.launch {
@@ -114,13 +116,19 @@ class GevezeNavigationScreen(
 
     fun handleNavigateIntent(intent: Intent?) {
         val query = GevezeAutoSupport.parseNavigateIntent(intent) ?: return
-        scope.launch {
-            val fix = container.locationTracker.awaitCoordinates()
-            if (fix == null) {
+        pendingNavigateQuery = query
+        navigateJob?.cancel()
+        navigateJob = scope.launch {
+            val gps = container.locationTracker.telemetry.value
+            if (gps.latitude == null || gps.longitude == null) {
                 container.navigationRepository.reportMissingOrigin()
                 invalidate()
-                return@launch
             }
+            // Keep the geo destination queued until permission is granted and a fix arrives.
+            val fix = container.locationTracker.awaitCoordinates(timeoutMs = null) ?: return@launch
+            if (pendingNavigateQuery != query) return@launch
+            pendingNavigateQuery = null
+            container.navigationRepository.clearError()
             val direct = GevezeAutoSupport.suggestionFromQuery(query)
             if (direct != null) {
                 container.navigationRepository.startNavigationTo(
@@ -249,7 +257,11 @@ class GevezeNavigationScreen(
                     addAction(
                         Action.Builder()
                             .setTitle("Bitir")
-                            .setOnClickListener { onStopNav() }
+                            .setOnClickListener {
+                                navigateJob?.cancel()
+                                pendingNavigateQuery = null
+                                onStopNav()
+                            }
                             .build(),
                     )
                 } else {

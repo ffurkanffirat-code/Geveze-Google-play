@@ -102,6 +102,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
     private val _aiUiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
     private var lastUserPrompt: String? = null
     private var aiJob: Job? = null
+    private var externalNavJob: Job? = null
+    private var pendingExternalQuery: com.example.auto.GeoNavQuery? = null
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -602,12 +604,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
 
     fun handleExternalNavigateIntent(intent: android.content.Intent?) {
         val query = com.example.auto.GevezeAutoSupport.parseNavigateIntent(intent) ?: return
-        viewModelScope.launch {
-            val fix = locationTracker.awaitCoordinates()
-            if (fix == null) {
+        pendingExternalQuery = query
+        externalNavJob?.cancel()
+        externalNavJob = viewModelScope.launch {
+            val gps = locationTracker.telemetry.value
+            if (gps.latitude == null || gps.longitude == null) {
                 navRepo.reportMissingOrigin()
-                return@launch
             }
+            // Stay queued until a fix arrives. The activity clears the geo intent immediately,
+            // so a 10 second timeout would drop the destination after the permission prompt.
+            val fix = locationTracker.awaitCoordinates(timeoutMs = null) ?: return@launch
+            if (pendingExternalQuery != query) return@launch
+            pendingExternalQuery = null
+            navRepo.clearError()
             val direct = com.example.auto.GevezeAutoSupport.suggestionFromQuery(query)
             if (direct != null) {
                 startNavigationTo(direct)
@@ -644,6 +653,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
     }
 
     fun stopNavigation() {
+        externalNavJob?.cancel()
+        pendingExternalQuery = null
         lastSpokenStepKey = null
         tts?.stop()
         navRepo.stopNavigation()
