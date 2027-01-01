@@ -10,20 +10,27 @@ import org.osmdroid.views.overlay.TilesOverlay
 import java.util.WeakHashMap
 
 /**
- * Retina map sources. Carto @2x tiles are 512 px, so osmdroid keeps the same
- * on-screen framing while drawing twice the pixel data. Satellite stays on Esri
- * imagery and gains road plus place-name overlays so the cockpit reads as a
- * detailed hybrid map.
+ * Street and satellite sources that still return map imagery without a CARTO key.
+ * Density scaling keeps the 256 px tiles aligned with the display. Satellite and
+ * the dark street map gain road or place-name overlays so the cockpit stays detailed.
  */
 object HdMapTiles {
-    val voyager: OnlineTileSourceBase = cartoSource(
-        name = "CartoVoyagerHd",
-        path = "rastertiles/voyager/",
+    val voyager: OnlineTileSourceBase = esriSource(
+        name = "EsriWorldStreetHd",
+        service = "World_Street_Map",
+        maxZoom = 19,
     )
 
-    val dark: OnlineTileSourceBase = cartoSource(
-        name = "CartoDarkHd",
-        path = "dark_all/",
+    val dark: OnlineTileSourceBase = esriSource(
+        name = "EsriDarkGrayHd",
+        service = "Canvas/World_Dark_Gray_Base",
+        maxZoom = 19,
+    )
+
+    private val darkPlaces: OnlineTileSourceBase = esriSource(
+        name = "EsriDarkGrayLabelsHd",
+        service = "Canvas/World_Dark_Gray_Reference",
+        maxZoom = 19,
     )
 
     val satellite: OnlineTileSourceBase = esriSource(
@@ -49,8 +56,7 @@ object HdMapTiles {
     fun configure(map: MapView) {
         map.setUseDataConnection(true)
         map.setMultiTouchControls(true)
-        // 512 px @2x tiles scale correctly only when density scaling stays on:
-        // drawn size becomes density * 256, matching the previous 256 px maps.
+        // Density scaling draws each tile at density * 256 px, matching the map projection.
         map.isTilesScaledToDpi = true
         map.isHorizontalMapRepetitionEnabled = false
         map.isVerticalMapRepetitionEnabled = false
@@ -75,8 +81,11 @@ object HdMapTiles {
             attachOverlay(map, satellitePlaces)
         } else {
             map.setTileSource(if (darkTiles) dark else voyager)
-            // Callers pass a night grade for Carto dark tiles, never an invert of a light basemap.
+            // The dark canvas is already a night basemap. Callers may still pass a night grade.
             map.overlayManager.tilesOverlay.setColorFilter(if (darkTiles) darkFilter else lightFilter)
+            if (darkTiles) {
+                attachOverlay(map, darkPlaces)
+            }
         }
         map.isTilesScaledToDpi = true
         map.overlayManager.tilesOverlay.loadingBackgroundColor =
@@ -107,29 +116,6 @@ object HdMapTiles {
         overlayBags[map] = overlayBags[map].orEmpty() + overlay
     }
 
-    private fun cartoSource(name: String, path: String): OnlineTileSourceBase {
-        return object : OnlineTileSourceBase(
-            name,
-            0,
-            20,
-            512,
-            "@2x.png",
-            arrayOf(
-                "https://a.basemaps.cartocdn.com/$path",
-                "https://b.basemaps.cartocdn.com/$path",
-                "https://c.basemaps.cartocdn.com/$path",
-            ),
-            "© OpenStreetMap © CARTO",
-        ) {
-            override fun getTileURLString(pMapTileIndex: Long): String {
-                val z = MapTileIndex.getZoom(pMapTileIndex)
-                val x = MapTileIndex.getX(pMapTileIndex)
-                val y = MapTileIndex.getY(pMapTileIndex)
-                return "$baseUrl$z/$x/$y$mImageFilenameEnding"
-            }
-        }
-    }
-
     private fun esriSource(name: String, service: String, maxZoom: Int): OnlineTileSourceBase {
         return object : OnlineTileSourceBase(
             name,
@@ -138,6 +124,7 @@ object HdMapTiles {
             256,
             "",
             arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/$service/MapServer/tile/"),
+            "Tiles © Esri",
         ) {
             override fun getTileURLString(pMapTileIndex: Long): String {
                 val z = MapTileIndex.getZoom(pMapTileIndex)

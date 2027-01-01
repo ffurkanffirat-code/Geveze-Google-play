@@ -502,7 +502,7 @@ class GevezeCarMapRenderer(
 
     private fun createCarPuckDrawable(context: android.content.Context): BitmapDrawable {
         val density = context.resources.displayMetrics.density
-        val size = (64f * density).toInt().coerceAtLeast(128)
+        val size = (64f * density).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         bitmap.density = context.resources.displayMetrics.densityDpi
         val canvas = Canvas(bitmap)

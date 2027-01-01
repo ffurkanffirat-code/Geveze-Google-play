@@ -160,7 +160,7 @@ fun FullScreenSquareCockpit(
     val headingLabel = headingShortTr(state.gpsTelemetry.headingDeg)
     val placeLabel = state.gpsTelemetry.locationLabel?.takeIf { it.isNotBlank() }
         ?: if (state.gpsTelemetry.hasFix && state.gpsTelemetry.latitude != null && state.gpsTelemetry.longitude != null) {
-            "%.4f, %.4f".format(state.gpsTelemetry.latitude, state.gpsTelemetry.longitude)
+            "%.4f, %.4f".format(Locale.US, state.gpsTelemetry.latitude, state.gpsTelemetry.longitude)
         } else {
             "Konum aranıyor"
         }
@@ -857,7 +857,7 @@ fun FullScreenSquareCockpit(
                                 )
                             }
                             Text(
-                                text = if (state.playback.isPlaying) "CANLI" else "DURAKLAT",
+                                text = if (state.playback.isPlaying) "CANLI" else "OYNAT",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
                                 color = if (state.playback.isPlaying) ActiveEmerald else hudTextMuted,
                             )

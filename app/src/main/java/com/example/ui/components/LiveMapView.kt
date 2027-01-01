@@ -199,12 +199,12 @@ fun LiveMapView(
     val markerDensity = context.resources.displayMetrics.density
     val navPuckIcon = remember(context, markerDensity) { createNavigationPuckDrawable(context, markerDensity) }
     val destinationPin = remember(context, markerDensity) {
-        val pin = (28f * markerDensity).toInt().coerceAtLeast(42)
+        val pin = (28f * markerDensity).toInt().coerceAtLeast(1)
         GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setSize(pin, pin)
             setColor(AndroidColor.rgb(255, 77, 90))
-            setStroke((3.5f * markerDensity).toInt().coerceAtLeast(5), AndroidColor.WHITE)
+            setStroke((3.5f * markerDensity).toInt().coerceAtLeast(1), AndroidColor.WHITE)
         }
     }
 
@@ -905,7 +905,7 @@ private fun formatDistance(meters: Double): String {
 }
 
 private fun createNavigationPuckDrawable(context: android.content.Context, density: Float): BitmapDrawable {
-    val size = (56f * density).toInt().coerceAtLeast(112)
+    val size = (56f * density).toInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     bitmap.density = context.resources.displayMetrics.densityDpi
     val canvas = Canvas(bitmap)
