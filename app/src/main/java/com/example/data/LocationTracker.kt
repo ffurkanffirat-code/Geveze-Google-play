@@ -22,7 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -38,8 +40,15 @@ class LocationTracker(private val context: Context) {
     val telemetry: StateFlow<GpsTelemetry> = _telemetry.asStateFlow()
 
     private var isTracking = false
+    private val trackingHolders = linkedSetOf<String>()
     private var lastGeocodeTime = 0L
     private var lastDistanceLocation: Location? = null
+
+    companion object {
+        const val HOLDER_PHONE = "phone"
+        const val HOLDER_AUTO = "auto"
+        const val HOLDER_DRIVE = "drive"
+    }
 
     private val fusedCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -71,7 +80,8 @@ class LocationTracker(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun startTracking() {
+    fun startTracking(holder: String = HOLDER_PHONE) {
+        trackingHolders.add(holder)
         val granted = hasLocationPermission()
         val enabled = isGpsProviderEnabled()
         _telemetry.update { it.copy(permissionGranted = granted, gpsEnabled = enabled) }
@@ -107,8 +117,25 @@ class LocationTracker(private val context: Context) {
         }
     }
 
-    fun stopTracking() {
-        if (!isTracking) return
+    fun hasHolder(holder: String): Boolean = holder in trackingHolders
+
+    suspend fun awaitCoordinates(timeoutMs: Long? = 10_000L): Pair<Double, Double>? {
+        telemetry.value.let { current ->
+            val lat = current.latitude
+            val lon = current.longitude
+            if (lat != null && lon != null) return lat to lon
+        }
+        val awaitFix: suspend () -> Pair<Double, Double> = {
+            val fix = telemetry.first { it.latitude != null && it.longitude != null }
+            fix.latitude!! to fix.longitude!!
+        }
+        // A null timeout keeps an external route waiting through the permission prompt and a cold GPS fix.
+        return if (timeoutMs == null) awaitFix() else withTimeoutOrNull(timeoutMs) { awaitFix() }
+    }
+
+    fun stopTracking(holder: String = HOLDER_PHONE) {
+        trackingHolders.remove(holder)
+        if (trackingHolders.isNotEmpty() || !isTracking) return
         isTracking = false
         runCatching { fusedClient.removeLocationUpdates(fusedCallback) }
         runCatching { locationManager?.removeUpdates(fallbackListener) }
@@ -128,8 +155,10 @@ class LocationTracker(private val context: Context) {
         // Suppress tiny GPS drift noise below 1.2 km/h when stationary
         val rawKmh = speedMs * 3.6f
         val smoothedKmh = if (rawKmh < 1.2f) 0f else rawKmh
+        val hasHeading = location.hasBearing() || _telemetry.value.hasHeading
         val heading = if (location.hasBearing()) location.bearing else _telemetry.value.headingDeg
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
+        val altitude = if (location.hasAltitude()) location.altitude else _telemetry.value.altitudeMeters
 
         var deltaKm = 0f
         val prevLoc = lastDistanceLocation
@@ -162,7 +191,9 @@ class LocationTracker(private val context: Context) {
                 maxSpeedKmh = maxOf(current.maxSpeedKmh, smoothedKmh),
                 tripDistanceKm = current.tripDistanceKm + deltaKm,
                 headingDeg = heading,
+                hasHeading = hasHeading,
                 accuracyMeters = accuracy,
+                altitudeMeters = altitude,
                 hasFix = true,
                 permissionGranted = true,
                 gpsEnabled = true,

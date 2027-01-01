@@ -2,9 +2,11 @@ package com.example
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.ViewModelProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -80,6 +82,17 @@ class MainActivity : ComponentActivity() {
             val state by vm.uiState.collectAsStateWithLifecycle()
             val tvPlayer by vm.tvPlayer.collectAsStateWithLifecycle()
 
+            LaunchedEffect(Unit) {
+                vm.handleExternalNavigateIntent(intent)
+                // Drop the geo payload so activity recreation does not restart a stopped route.
+                if (intent?.data != null || intent?.getStringExtra("query") != null) {
+                    setIntent(Intent(intent).apply {
+                        data = null
+                        removeExtra("query")
+                    })
+                }
+            }
+
             LaunchedEffect(state.orientationMode) {
                 requestedOrientation = when (state.orientationMode) {
                     OrientationMode.AUTO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -95,6 +108,18 @@ class MainActivity : ComponentActivity() {
                     vm = vm,
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ViewModelProvider(this)[MainViewModel::class.java].handleExternalNavigateIntent(intent)
+        if (intent.data != null || intent.getStringExtra("query") != null) {
+            setIntent(Intent(intent).apply {
+                data = null
+                removeExtra("query")
+            })
         }
     }
 }
@@ -114,6 +139,11 @@ private fun YolMedyaRoot(
     val themePickerTrigger by vm.openThemePickerTrigger.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = LocalView.current
+
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 
     val isImmersiveFullscreen = state.isTvFullscreen || state.isYouTubeFullscreen
 
@@ -182,6 +212,20 @@ private fun YolMedyaRoot(
             }
         }.toTypedArray()
         permissionLauncher.launch(perms)
+    }
+
+    LaunchedEffect(Unit) {
+        val fineGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            view.context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarseGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            view.context,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            requestLocationPermissions()
+        }
     }
 
     val onTriggerVoiceCommand: () -> Unit = {

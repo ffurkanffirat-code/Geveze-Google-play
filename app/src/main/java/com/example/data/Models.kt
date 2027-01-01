@@ -51,7 +51,9 @@ data class GpsTelemetry(
     val maxSpeedKmh: Float = 0f,
     val tripDistanceKm: Float = 0f,
     val headingDeg: Float = 0f,
+    val hasHeading: Boolean = false,
     val accuracyMeters: Float? = null,
+    val altitudeMeters: Double? = null,
     val hasFix: Boolean = false,
     val permissionGranted: Boolean = false,
     val gpsEnabled: Boolean = true,
@@ -130,6 +132,7 @@ data class NavStep(
     val distanceMeters: Double,
     val durationSeconds: Double,
     val location: NavPoint,
+    val roundaboutExit: Int? = null,
 )
 
 data class NavigationRoute(

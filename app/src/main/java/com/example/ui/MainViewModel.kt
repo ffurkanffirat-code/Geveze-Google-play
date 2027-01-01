@@ -6,7 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.YolMedyaApp
+import com.example.auto.GevezeDriveService
 import com.example.data.ActiveMediaKind
+import com.example.data.LocationTracker
 import com.example.data.ActivePlayback
 import com.example.data.AiChatMessage
 import com.example.data.AiUiState
@@ -100,6 +102,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
     private val _aiUiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
     private var lastUserPrompt: String? = null
     private var aiJob: Job? = null
+    private var externalNavJob: Job? = null
+    private var pendingExternalQuery: com.example.auto.GeoNavQuery? = null
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -240,7 +244,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
 
     init {
         mediaManager.connectRadioSession()
-        locationTracker.startTracking()
+        locationTracker.startTracking(LocationTracker.HOLDER_PHONE)
         tts = runCatching { TextToSpeech(application.applicationContext, this) }.getOrNull()
 
         viewModelScope.launch {
@@ -277,6 +281,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         viewModelScope.launch {
             navRepo.state.collect { nav ->
                 maybeSpeakNextTurn(nav)
+            }
+        }
+        viewModelScope.launch {
+            prefsRepo.appIconOption.collect { option ->
+                AppIconManager.applyIcon(getApplication(), option)
             }
         }
     }
@@ -448,13 +457,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
 
     fun onLocationPermissionResult(granted: Boolean) {
         if (granted) {
-            locationTracker.startTracking()
+            locationTracker.startTracking(LocationTracker.HOLDER_PHONE)
         }
     }
 
     fun onAppResumed() {
         if (locationTracker.hasLocationPermission()) {
-            locationTracker.startTracking()
+            locationTracker.startTracking(LocationTracker.HOLDER_PHONE)
         }
         voiceAssistant.onAppResumed()
     }
@@ -593,6 +602,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         }
     }
 
+    fun handleExternalNavigateIntent(intent: android.content.Intent?) {
+        val query = com.example.auto.GevezeAutoSupport.parseNavigateIntent(intent) ?: return
+        pendingExternalQuery = query
+        externalNavJob?.cancel()
+        externalNavJob = viewModelScope.launch {
+            val gps = locationTracker.telemetry.value
+            if (gps.latitude == null || gps.longitude == null) {
+                navRepo.reportMissingOrigin()
+            }
+            // Stay queued until a fix arrives. The activity clears the geo intent immediately,
+            // so a 10 second timeout would drop the destination after the permission prompt.
+            val fix = locationTracker.awaitCoordinates(timeoutMs = null) ?: return@launch
+            if (pendingExternalQuery != query) return@launch
+            pendingExternalQuery = null
+            navRepo.clearError()
+            val direct = com.example.auto.GevezeAutoSupport.suggestionFromQuery(query)
+            if (direct != null) {
+                startNavigationTo(direct)
+                return@launch
+            }
+            val search = query.searchQuery?.trim().orEmpty()
+            if (search.length >= 2) {
+                val results = navRepo.searchDestinations(
+                    query = search,
+                    originLat = fix.first,
+                    originLon = fix.second,
+                    nearByBias = false,
+                )
+                results.firstOrNull()?.let { startNavigationTo(it) }
+            }
+        }
+    }
+
     fun startNavigationTo(destination: NavDestinationSuggestion, onResult: (Boolean) -> Unit = {}) {
         val gps = locationTracker.telemetry.value
         lastSpokenStepKey = null
@@ -604,15 +646,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
             )
             if (ok) {
                 prefsRepo.setMap3dEnabled(true)
+                GevezeDriveService.start(getApplication())
             }
             onResult(ok)
         }
     }
 
     fun stopNavigation() {
+        externalNavJob?.cancel()
+        pendingExternalQuery = null
         lastSpokenStepKey = null
         tts?.stop()
         navRepo.stopNavigation()
+        if (!locationTracker.hasHolder(LocationTracker.HOLDER_AUTO)) {
+            GevezeDriveService.stop(getApplication())
+        }
     }
 
     fun clearNavigationSearch() {
@@ -822,13 +870,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         val nearBy = query.contains("istasyonu") || query.contains("dinlenme") || query.contains("hastane")
         selectTab(MediaTab.DASHBOARD)
         viewModelScope.launch {
-            navRepo.searchDestinations(
+            val best = navRepo.searchDestinations(
                 query = query,
                 originLat = gps.latitude,
                 originLon = gps.longitude,
                 nearByBias = nearBy,
-            )
-            val best = navRepo.state.value.searchResults.firstOrNull()
+            ).firstOrNull()
             if (best == null) {
                 respondByVoice("$query için sonuç bulamadım.")
                 return@launch
@@ -841,6 +888,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
             if (started) {
                 prefsRepo.setMap3dEnabled(true)
                 lastSpokenStepKey = null
+                GevezeDriveService.start(getApplication())
                 respondByVoice("${best.title} için rota oluşturuldu.")
             } else {
                 respondByVoice("${best.title} rotası şu an hesaplanamadı.")
@@ -952,7 +1000,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         voiceAssistant.release()
         tts?.stop()
         tts?.shutdown()
-        locationTracker.stopTracking()
+        locationTracker.stopTracking(LocationTracker.HOLDER_PHONE)
         obdManager.release()
         mediaManager.release()
         super.onCleared()

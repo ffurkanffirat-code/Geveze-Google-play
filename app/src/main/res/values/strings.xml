@@ -32,7 +32,13 @@
     <string name="player_mode_stream">Akış</string>
     <string name="player_mode_web">Web Yayın</string>
     <string name="retry_stream">Tekrar Dene</string>
-    <string name="android_auto_hint">Google Android Auto, sürüş güvenliği nedeniyle telefon ekranını veya özel kokpit arayüzlerini (harita, hız göstergesi, YouTube, canlı TV) araç ekranına yansıtmaya teknik olarak izin vermez; bu yüzden Android Auto bağlantısında yalnızca canlı Türkçe radyo listesi, favoriler ve sesli arama kendi standart araç şablonuyla görünür. Telefondaki yatay ekranı birebir aynı görmek için Geveze APK dosyasını doğrudan Android tabanlı araç multimedya cihazına veya tablete kurabilirsiniz.</string>
+    <string name="android_auto_hint">Android Auto bağlandığında Geveze araç ekranında harita, hız, rota ve canlı radyo şablonlarıyla açılır. Telefon kokpiti telefonda çalışmaya devam eder. Video (TV / YouTube) sürüş sırasında araç ekranında oynatılmaz.</string>
+    <string name="drive_channel_name">Sürüş konumu</string>
+    <string name="drive_channel_desc">Android Auto ve navigasyon sırasında GPS takibi</string>
+    <string name="drive_notification_title">Geveze sürüşte</string>
+    <string name="drive_notification_text">Harita ve hız için konum güncelleniyor</string>
+    <string name="car_location_needed">Harita, hız ve rota için konum izni gerekli. Telefonda Geveze açıkken izin verin veya aşağıdaki düğmeyi kullanın.</string>
+    <string name="car_grant_location">Konum izni ver</string>
     <string name="search_channel_hint">Kanal ara…</string>
     <string name="no_channels_found">Aramanızla eşleşen kanal bulunamadı.</string>
     <string name="refresh_channels">Listeyi Yenile</string>

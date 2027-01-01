@@ -1,6 +1,8 @@
 package com.example.auto
 
+import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.car.app.CarContext
@@ -8,26 +10,24 @@ import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
-import androidx.car.app.model.Distance
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.SearchTemplate
 import androidx.car.app.model.Template
-import androidx.car.app.navigation.model.Maneuver
 import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.navigation.model.Step
-import androidx.car.app.navigation.model.TravelEstimate
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.example.R
 import com.example.YolMedyaApp
-import com.example.data.ManeuverType
+import com.example.data.LocationTracker
 import com.example.data.MediaChannel
 import com.example.data.NavDestinationSuggestion
 import com.example.media.YolMedyaLibraryService
@@ -35,8 +35,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.time.ZonedDateTime
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlin.math.roundToInt
 
 /**
@@ -47,6 +49,7 @@ class GevezeNavigationScreen(
     carContext: CarContext,
     private val mapRenderer: GevezeCarMapRenderer,
     private val onStopNav: () -> Unit,
+    initialNavigateIntent: Intent? = null,
 ) : Screen(carContext) {
 
     private val app = carContext.applicationContext as YolMedyaApp
@@ -54,6 +57,8 @@ class GevezeNavigationScreen(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var activeStyle = com.example.data.CockpitLayoutStyle.MINI_SATELLITE
+    private var navigateJob: kotlinx.coroutines.Job? = null
+    private var pendingNavigateQuery: GeoNavQuery? = null
 
     init {
         scope.launch {
@@ -99,6 +104,74 @@ class GevezeNavigationScreen(
                 invalidate()
             }
         }
+        handleNavigateIntent(initialNavigateIntent)
+        lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    scope.cancel()
+                }
+            },
+        )
+    }
+
+    fun handleNavigateIntent(intent: Intent?) {
+        val query = GevezeAutoSupport.parseNavigateIntent(intent) ?: return
+        pendingNavigateQuery = query
+        navigateJob?.cancel()
+        navigateJob = scope.launch {
+            val gps = container.locationTracker.telemetry.value
+            if (gps.latitude == null || gps.longitude == null) {
+                container.navigationRepository.reportMissingOrigin()
+                invalidate()
+            }
+            // Keep the geo destination queued until permission is granted and a fix arrives.
+            val fix = container.locationTracker.awaitCoordinates(timeoutMs = null) ?: return@launch
+            if (pendingNavigateQuery != query) return@launch
+            pendingNavigateQuery = null
+            container.navigationRepository.clearError()
+            val direct = GevezeAutoSupport.suggestionFromQuery(query)
+            if (direct != null) {
+                container.navigationRepository.startNavigationTo(
+                    destination = direct,
+                    originLat = fix.first,
+                    originLon = fix.second,
+                )
+                invalidate()
+                return@launch
+            }
+            val search = query.searchQuery?.trim().orEmpty()
+            if (search.length >= 2) {
+                val results = container.navigationRepository.searchDestinations(
+                    query = search,
+                    originLat = fix.first,
+                    originLon = fix.second,
+                    nearByBias = false,
+                )
+                results.firstOrNull()?.let { dest ->
+                    container.navigationRepository.startNavigationTo(
+                        destination = dest,
+                        originLat = fix.first,
+                        originLon = fix.second,
+                    )
+                }
+                invalidate()
+            }
+        }
+    }
+
+    private fun requestLocationPermission() {
+        carContext.requestPermissions(
+            listOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+        ) { granted, _ ->
+            if (granted.isNotEmpty()) {
+                container.locationTracker.startTracking(LocationTracker.HOLDER_AUTO)
+                GevezeDriveService.start(carContext)
+            }
+            invalidate()
+        }
     }
 
     private fun pushSnapshot() {
@@ -118,6 +191,18 @@ class GevezeNavigationScreen(
     }
 
     override fun onGetTemplate(): Template {
+        if (!container.locationTracker.hasLocationPermission()) {
+            return MessageTemplate.Builder(carContext.getString(R.string.car_location_needed))
+                .setTitle("Geveze")
+                .addAction(
+                    Action.Builder()
+                        .setTitle(carContext.getString(R.string.car_grant_location))
+                        .setOnClickListener { requestLocationPermission() }
+                        .build(),
+                )
+                .build()
+        }
+
         val gps = container.locationTracker.telemetry.value
         val nav = container.navigationRepository.state.value
         val weather = container.weatherRepository.weather.value
@@ -167,15 +252,30 @@ class GevezeNavigationScreen(
                     }
                     .build(),
             )
-            .addAction(
-                Action.Builder()
-                    .setIcon(layersIcon)
-                    .setOnClickListener {
-                        mapRenderer.toggleLayer()
-                        invalidate()
-                    }
-                    .build(),
-            )
+            .apply {
+                if (nav.activeRoute != null) {
+                    addAction(
+                        Action.Builder()
+                            .setTitle("Bitir")
+                            .setOnClickListener {
+                                navigateJob?.cancel()
+                                pendingNavigateQuery = null
+                                onStopNav()
+                            }
+                            .build(),
+                    )
+                } else {
+                    addAction(
+                        Action.Builder()
+                            .setIcon(layersIcon)
+                            .setOnClickListener {
+                                mapRenderer.toggleLayer()
+                                invalidate()
+                            }
+                            .build(),
+                    )
+                }
+            }
             .addAction(
                 Action.Builder()
                     .setIcon(mode3dIcon)
@@ -219,35 +319,22 @@ class GevezeNavigationScreen(
         val activeRoute = nav.activeRoute
         if (activeRoute != null) {
             val nextStep = nav.nextStep
-            val maneuver = Maneuver.Builder(mapManeuverType(nextStep?.maneuver)).build()
             val carStep = Step.Builder(nextStep?.instructionTr ?: activeRoute.destinationTitle)
-                .setManeuver(maneuver)
+                .setManeuver(GevezeAutoSupport.mapManeuver(nextStep))
                 .setRoad(nextStep?.roadName.orEmpty())
                 .build()
 
-            val distMeters = nav.distanceToNextTurnMeters.coerceAtLeast(10.0)
-            val stepDistance = if (distMeters >= 1000.0) {
-                Distance.create(distMeters / 1000.0, Distance.UNIT_KILOMETERS)
-            } else {
-                Distance.create(distMeters, Distance.UNIT_METERS)
-            }
-
             builder.setNavigationInfo(
                 RoutingInfo.Builder()
-                    .setCurrentStep(carStep, stepDistance)
+                    .setCurrentStep(carStep, GevezeAutoSupport.distanceForCar(nav.distanceToNextTurnMeters))
                     .setLoading(nav.isRouting)
                     .build(),
             )
-
-            val remKm = (nav.remainingDistanceMeters / 1000.0).coerceAtLeast(0.1)
-            val remSec = nav.remainingDurationSeconds.toLong().coerceAtLeast(60L)
-            val eta = ZonedDateTime.now().plusSeconds(remSec)
-            builder.setDestinationTravelEstimate(
-                TravelEstimate.Builder(
-                    Distance.create(remKm, Distance.UNIT_KILOMETERS),
-                    eta,
-                )
-                    .setRemainingTimeSeconds(remSec)
+            builder.setDestinationTravelEstimate(GevezeAutoSupport.travelEstimate(nav))
+        } else if (nav.isRouting) {
+            builder.setNavigationInfo(
+                RoutingInfo.Builder()
+                    .setLoading(true)
                     .build(),
             )
         } else {
@@ -275,17 +362,6 @@ class GevezeNavigationScreen(
         }
 
         return builder.build()
-    }
-
-    private fun mapManeuverType(type: ManeuverType?): Int = when (type) {
-        ManeuverType.TURN_LEFT -> Maneuver.TYPE_TURN_NORMAL_LEFT
-        ManeuverType.TURN_RIGHT -> Maneuver.TYPE_TURN_NORMAL_RIGHT
-        ManeuverType.SLIGHT_LEFT -> Maneuver.TYPE_TURN_SLIGHT_LEFT
-        ManeuverType.SLIGHT_RIGHT -> Maneuver.TYPE_TURN_SLIGHT_RIGHT
-        ManeuverType.ROUNDABOUT -> Maneuver.TYPE_ROUNDABOUT_ENTER_AND_EXIT_CCW
-        ManeuverType.UTURN -> Maneuver.TYPE_U_TURN_LEFT
-        ManeuverType.ARRIVE -> Maneuver.TYPE_DESTINATION
-        else -> Maneuver.TYPE_STRAIGHT
     }
 }
 
@@ -366,13 +442,12 @@ class GevezeSearchScreen(carContext: CarContext) : Screen(carContext) {
         invalidate()
         val gps = locationTracker.telemetry.value
         scope.launch {
-            navRepo.searchDestinations(
+            results = navRepo.searchDestinations(
                 query = clean,
                 originLat = gps.latitude,
                 originLon = gps.longitude,
                 nearByBias = clean.contains("istasyon", true) || clean.contains("dinlenme", true) || clean.contains("hastane", true),
             )
-            results = navRepo.state.value.searchResults
             isLoading = false
             invalidate()
         }
@@ -390,6 +465,7 @@ class GevezeSearchScreen(carContext: CarContext) : Screen(carContext) {
             )
             isLoading = false
             if (started) {
+                GevezeDriveService.start(carContext)
                 screenManager.pop()
             } else {
                 invalidate()
@@ -403,7 +479,27 @@ class GevezeSearchScreen(carContext: CarContext) : Screen(carContext) {
  */
 class GevezeRadioScreen(carContext: CarContext) : Screen(carContext) {
     private val app = carContext.applicationContext as YolMedyaApp
-    private val radios = app.container.channelsRepository.radios.value
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var radios = app.container.channelsRepository.radios.value
+
+    init {
+        scope.launch {
+            app.container.channelsRepository.radios.collectLatest { latest ->
+                radios = latest
+                invalidate()
+            }
+        }
+        scope.launch {
+            runCatching { app.container.channelsRepository.refreshRadiosByPopularity() }
+        }
+        lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    scope.cancel()
+                }
+            },
+        )
+    }
 
     override fun onGetTemplate(): Template {
         if (radios.isEmpty()) {

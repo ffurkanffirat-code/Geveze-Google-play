@@ -11,7 +11,11 @@ import com.example.data.NavigationRepository
 import com.example.data.PreferencesRepository
 import com.example.data.WeatherRepository
 import com.example.obd.ObdManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import java.io.File
 
@@ -31,10 +35,15 @@ class YolMedyaApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         initOsmdroid()
         container = AppContainer(this)
+        appScope.launch {
+            runCatching { container.channelsRepository.refreshRadiosByPopularity() }
+        }
     }
 
     private fun initOsmdroid() {
@@ -45,13 +54,14 @@ class YolMedyaApp : Application() {
 
             Configuration.getInstance().apply {
                 load(this@YolMedyaApp, prefs)
-                userAgentValue = "YolMedya/1.0 ($packageName)"
+                userAgentValue = "Geveze/8.0 ($packageName)"
                 osmdroidBasePath = baseDir
                 osmdroidTileCache = tileCacheDir
-                tileFileSystemCacheMaxBytes = 128L * 1024L * 1024L
-                tileFileSystemCacheTrimBytes = 96L * 1024L * 1024L
-                tileDownloadThreads = 4
-                tileFileSystemThreads = 4
+                tileFileSystemCacheMaxBytes = 320L * 1024L * 1024L
+                tileFileSystemCacheTrimBytes = 240L * 1024L * 1024L
+                tileDownloadThreads = 8
+                tileFileSystemThreads = 6
+                expirationExtendedDuration = 1000L * 60L * 60L * 24L * 14L
                 isDebugMapView = false
             }
         }

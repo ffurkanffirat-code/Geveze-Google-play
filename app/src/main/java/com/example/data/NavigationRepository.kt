@@ -34,6 +34,15 @@ class NavigationRepository(
         _state.update { it.copy(errorMessage = null) }
     }
 
+    fun reportMissingOrigin() {
+        _state.update {
+            it.copy(
+                isRouting = false,
+                errorMessage = "Rota için GPS konumu bekleniyor. Konum iznini ve GPS’i açın.",
+            )
+        }
+    }
+
     fun clearSearchResults() {
         _state.update { it.copy(searchResults = emptyList(), isSearching = false, errorMessage = null) }
     }
@@ -58,13 +67,13 @@ class NavigationRepository(
         originLat: Double?,
         originLon: Double?,
         nearByBias: Boolean = false,
-    ) = withContext(Dispatchers.IO) {
+    ): List<NavDestinationSuggestion> = withContext(Dispatchers.IO) {
         val clean = query.trim()
         if (clean.length < 2) {
             _state.update { it.copy(searchResults = emptyList(), isSearching = false, errorMessage = null) }
-            return@withContext
+            return@withContext emptyList()
         }
-        _state.update { it.copy(isSearching = true, errorMessage = null) }
+        _state.update { it.copy(searchResults = emptyList(), isSearching = true, errorMessage = null) }
         try {
             val viewbox = if (originLat != null && originLon != null) {
                 val delta = if (nearByBias) 0.25 else 0.9
@@ -117,14 +126,17 @@ class NavigationRepository(
                     errorMessage = if (mapped.isEmpty()) "Sonuç bulunamadı. Farklı bir yer adı deneyin." else null,
                 )
             }
+            mapped
         } catch (e: Exception) {
             Log.e(TAG, "Destination search failed", e)
             _state.update {
                 it.copy(
+                    searchResults = emptyList(),
                     isSearching = false,
                     errorMessage = "Konum araması başarısız oldu. İnternet bağlantınızı kontrol edin.",
                 )
             }
+            emptyList()
         }
     }
 
@@ -173,6 +185,7 @@ class NavigationRepository(
                     distanceMeters = step.distance,
                     durationSeconds = step.duration,
                     location = NavPoint(loc[1], loc[0]),
+                    roundaboutExit = step.maneuver.exit,
                 )
             }
 

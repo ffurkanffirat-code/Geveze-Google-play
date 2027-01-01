@@ -302,7 +302,7 @@ fun SpeedometerGauge(
             }
 
             // Subtle compass heading indicator on the right edge (mirrors "D" indicator in reference)
-            if (telemetry.hasFix) {
+            if (telemetry.hasHeading) {
                 Text(
                     text = headingToTurkishCompass(telemetry.headingDeg),
                     style = MaterialTheme.typography.titleMedium.copy(
