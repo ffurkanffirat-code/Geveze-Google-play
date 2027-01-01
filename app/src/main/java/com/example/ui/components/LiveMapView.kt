@@ -605,7 +605,7 @@ fun LiveMapView(
                                 text = when {
                                     !telemetry.locationLabel.isNullOrBlank() -> telemetry.locationLabel
                                     telemetry.hasFix && telemetry.latitude != null && telemetry.longitude != null ->
-                                        "%.4f, %.4f".format(telemetry.latitude, telemetry.longitude)
+                                        "%.4f, %.4f".format(Locale.US, telemetry.latitude, telemetry.longitude)
                                     else -> "Ankara • Canlı Harita"
                                 },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
