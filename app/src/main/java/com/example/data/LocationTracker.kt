@@ -153,6 +153,7 @@ class LocationTracker(private val context: Context) {
         // Suppress tiny GPS drift noise below 1.2 km/h when stationary
         val rawKmh = speedMs * 3.6f
         val smoothedKmh = if (rawKmh < 1.2f) 0f else rawKmh
+        val hasHeading = location.hasBearing() || _telemetry.value.hasHeading
         val heading = if (location.hasBearing()) location.bearing else _telemetry.value.headingDeg
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
         val altitude = if (location.hasAltitude()) location.altitude else _telemetry.value.altitudeMeters
@@ -188,6 +189,7 @@ class LocationTracker(private val context: Context) {
                 maxSpeedKmh = maxOf(current.maxSpeedKmh, smoothedKmh),
                 tripDistanceKm = current.tripDistanceKm + deltaKm,
                 headingDeg = heading,
+                hasHeading = hasHeading,
                 accuracyMeters = accuracy,
                 altitudeMeters = altitude,
                 hasFix = true,

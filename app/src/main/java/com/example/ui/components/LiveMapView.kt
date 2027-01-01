@@ -433,13 +433,13 @@ fun LiveMapView(
                         userMarkerRef.value?.apply {
                             isEnabled = true
                             position = pt
-                            rotation = if (navigationState.is3dEnabled) 0f else -telemetry.headingDeg
+                            rotation = if (!telemetry.hasHeading || navigationState.is3dEnabled) 0f else -telemetry.headingDeg
                         }
                         if (followGps) {
                             if (view.zoomLevelDouble < 13.0) {
                                 view.controller.setZoom(if (navigationState.isNavigating) 16.2 else 15.6)
                             }
-                            if (navigationState.is3dEnabled && (telemetry.speedKmh >= 4f || navigationState.isNavigating)) {
+                            if (telemetry.hasHeading && navigationState.is3dEnabled && (telemetry.speedKmh >= 4f || navigationState.isNavigating)) {
                                 view.mapOrientation = -telemetry.headingDeg
                             } else if (!navigationState.is3dEnabled) {
                                 view.mapOrientation = 0f

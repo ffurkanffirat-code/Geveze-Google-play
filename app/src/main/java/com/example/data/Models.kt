@@ -51,6 +51,7 @@ data class GpsTelemetry(
     val maxSpeedKmh: Float = 0f,
     val tripDistanceKm: Float = 0f,
     val headingDeg: Float = 0f,
+    val hasHeading: Boolean = false,
     val accuracyMeters: Float? = null,
     val altitudeMeters: Double? = null,
     val hasFix: Boolean = false,

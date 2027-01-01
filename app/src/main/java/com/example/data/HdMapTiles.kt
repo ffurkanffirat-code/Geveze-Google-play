@@ -75,6 +75,7 @@ object HdMapTiles {
             attachOverlay(map, satellitePlaces)
         } else {
             map.setTileSource(if (darkTiles) dark else voyager)
+            // Callers pass a night grade for Carto dark tiles, never an invert of a light basemap.
             map.overlayManager.tilesOverlay.setColorFilter(if (darkTiles) darkFilter else lightFilter)
         }
         map.isTilesScaledToDpi = true
@@ -100,7 +101,9 @@ object HdMapTiles {
             loadingLineColor = Color.TRANSPARENT
             setUseDataConnection(true)
         }
-        map.overlays.add(0, overlay)
+        // Keep roads under place labels, and keep both under route lines and markers.
+        val insertAt = overlayBags[map]?.size ?: 0
+        map.overlays.add(insertAt, overlay)
         overlayBags[map] = overlayBags[map].orEmpty() + overlay
     }
 

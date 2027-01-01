@@ -377,7 +377,7 @@ class CarSpeedometerHudView(context: Context) : View(context) {
         canvas.drawText(badgeText, pillRect.left + 15f * dp, pillRect.centerY() + labelPaint.textSize * 0.34f, labelPaint)
 
         // Compass badge top-right of minimap if room allows
-        val compass = if (snap.gps.hasFix && speedInt >= 2) compassShortTr(snap.gps.headingDeg) else "K"
+        val compass = if (snap.gps.hasHeading && speedInt >= 2) compassShortTr(snap.gps.headingDeg) else "—"
         if (bounds.width() - chipW - inset * 3f >= topChipH) {
             val cr = topChipH / 2f
             val ccx = bounds.right - inset - cr
@@ -411,7 +411,7 @@ class CarSpeedometerHudView(context: Context) : View(context) {
                 "$km km • $minLeft dk kaldı"
             }
             snap.gps.hasFix -> {
-                val heading = compassShortTr(snap.gps.headingDeg)
+                val heading = if (snap.gps.hasHeading) compassShortTr(snap.gps.headingDeg) else null
                 val accuracy = snap.gps.accuracyMeters?.let { "±${it.roundToInt()} m" } ?: "GPS"
                 val altitude = snap.gps.altitudeMeters?.let { "${it.roundToInt()} m" }
                 listOfNotNull(heading, accuracy, altitude).joinToString(" • ")
@@ -725,7 +725,7 @@ class CarSpeedometerHudView(context: Context) : View(context) {
             } else {
                 snap.weatherTempC?.let { add("${it.roundToInt()}°C") }
             }
-            if (snap.gps.hasFix && speedInt >= 2) add(compassShortTr(snap.gps.headingDeg))
+            if (snap.gps.hasHeading && speedInt >= 2) add(compassShortTr(snap.gps.headingDeg))
         }.joinToString("  •  ")
 
         metaPaint.textAlign = Paint.Align.RIGHT
