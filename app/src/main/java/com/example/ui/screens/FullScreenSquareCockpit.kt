@@ -154,6 +154,16 @@ fun FullScreenSquareCockpit(
     val clockText = remember(nowMillis / 1000L) {
         SimpleDateFormat("HH:mm", trLocale).format(Date(nowMillis))
     }
+    val dateText = remember(nowMillis / 60_000L) {
+        SimpleDateFormat("d MMM EEE", trLocale).format(Date(nowMillis))
+    }
+    val headingLabel = headingShortTr(state.gpsTelemetry.headingDeg)
+    val placeLabel = state.gpsTelemetry.locationLabel?.takeIf { it.isNotBlank() }
+        ?: if (state.gpsTelemetry.hasFix && state.gpsTelemetry.latitude != null && state.gpsTelemetry.longitude != null) {
+            "%.4f, %.4f".format(state.gpsTelemetry.latitude, state.gpsTelemetry.longitude)
+        } else {
+            "Konum aranıyor"
+        }
 
     val speedKmh = state.gpsTelemetry.speedKmh
     val isMoving = speedKmh >= 2f
@@ -292,13 +302,13 @@ fun FullScreenSquareCockpit(
                         }
                     }
 
-                    // Center: READY / SPORT / ECO badge + Huge bold digital Speedometer
+                    // Center: READY / SPORT / ECO badge + HD speed ring
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable(onClick = onResetMaxSpeed)
-                            .padding(horizontal = 10.dp)
+                            .padding(horizontal = 6.dp)
                             .testTag("mini_speedometer_center"),
                     ) {
                         Surface(
@@ -310,26 +320,57 @@ fun FullScreenSquareCockpit(
                                 text = style.badgeText,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 1.2.sp,
+                                    letterSpacing = 1.4.sp,
                                     fontSize = 10.sp,
                                 ),
                                 color = if (isLight) accent else secondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                             )
                         }
+                        Box(contentAlignment = Alignment.Center) {
+                            Canvas(
+                                modifier = Modifier.size(if (isLandscape) 78.dp else 96.dp),
+                            ) {
+                                val stroke = 3.2.dp.toPx()
+                                drawArc(
+                                    color = hudTextPrimary.copy(alpha = 0.16f),
+                                    startAngle = 140f,
+                                    sweepAngle = 260f,
+                                    useCenter = false,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                                )
+                                drawArc(
+                                    color = accent,
+                                    startAngle = 140f,
+                                    sweepAngle = 260f * (speedKmh / 180f).coerceIn(0f, 1f),
+                                    useCenter = false,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = speedKmh.roundToInt().toString(),
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        fontSize = if (isLandscape) 40.sp else 52.sp,
+                                        lineHeight = if (isLandscape) 40.sp else 52.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = hudTextPrimary,
+                                )
+                                Text(
+                                    text = "km/h",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = hudTextMuted,
+                                )
+                            }
+                        }
                         Text(
-                            text = speedKmh.roundToInt().toString(),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = if (isLandscape) 44.sp else 58.sp,
-                                lineHeight = if (isLandscape) 44.sp else 58.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = hudTextPrimary,
-                        )
-                        Text(
-                            text = "km/h",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            text = placeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = hudTextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 148.dp),
                         )
                     }
 
@@ -388,7 +429,7 @@ fun FullScreenSquareCockpit(
                                     text = if (state.navigation.isNavigating) {
                                         "${"%.1f".format(state.navigation.remainingDistanceMeters / 1000.0)} km"
                                     } else {
-                                        "${(state.breakReminder.remainingSeconds / 60L)} dk"
+                                        "max ${state.gpsTelemetry.maxSpeedKmh.roundToInt()}"
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.SemiBold,
@@ -584,6 +625,23 @@ fun FullScreenSquareCockpit(
                         }
                     }
                 }
+
+                CockpitDetailStrip(
+                    heading = if (state.gpsTelemetry.hasFix) headingLabel else "—",
+                    accuracy = state.gpsTelemetry.accuracyMeters?.let { "±${it.roundToInt()} m" } ?: "GPS yok",
+                    altitude = state.gpsTelemetry.altitudeMeters?.let { "${it.roundToInt()} m" } ?: "rakım —",
+                    trip = "%.1f km".format(state.gpsTelemetry.tripDistanceKm),
+                    weather = buildString {
+                        append(state.weather.conditionLabel)
+                        state.weather.windKmh?.let { append(" · ${it.roundToInt()} km/s") }
+                        state.weather.humidityPercent?.let { append(" · %$it") }
+                    },
+                    textColor = hudTextPrimary,
+                    mutedColor = hudTextMuted,
+                    background = pillBg,
+                    border = pillBorder,
+                    accent = accent,
+                )
             }
 
             // ── MIDDLE FLOATING RAIL (Horizontal in Landscape for wide map view, Vertical in Portrait) ──
@@ -754,6 +812,54 @@ fun FullScreenSquareCockpit(
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = hudTextMuted,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (state.playback.kind != ActiveMediaKind.NONE && state.playback.title.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = pillBg,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onTogglePlayPause)
+                            .testTag("mini_now_playing"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (state.playback.isPlaying) ActiveEmerald else hudTextMuted),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = state.playback.title,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = hudTextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = state.playback.subtitle.ifBlank {
+                                        if (state.playback.isPlaying) "Çalıyor" else "Duraklatıldı"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = hudTextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = if (state.playback.isPlaying) "CANLI" else "DURAKLAT",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                                color = if (state.playback.isPlaying) ActiveEmerald else hudTextMuted,
                             )
                         }
                     }
@@ -961,15 +1067,16 @@ fun FullScreenSquareCockpit(
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = hudTextPrimary,
                         )
-                        if (state.playback.title.isNotBlank()) {
-                            Text(
-                                text = "• ${state.playback.title}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            text = dateText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = hudTextMuted,
+                        )
+                        Text(
+                            text = "HD",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                            color = accent,
+                        )
                     }
 
                     Row(
@@ -993,6 +1100,13 @@ fun FullScreenSquareCockpit(
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = hudTextPrimary,
                         )
+                        state.weather.windKmh?.let { wind ->
+                            Text(
+                                text = "${wind.roundToInt()} km/s",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = hudTextMuted,
+                            )
+                        }
                     }
                 }
             }
@@ -1052,6 +1166,75 @@ private fun SideTelemetryArcBar(
             )
         }
     }
+}
+
+@Composable
+private fun CockpitDetailStrip(
+    heading: String,
+    accuracy: String,
+    altitude: String,
+    trip: String,
+    weather: String,
+    textColor: Color,
+    mutedColor: Color,
+    background: Color,
+    border: Color,
+    accent: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = background,
+        border = BorderStroke(1.dp, border),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DetailChip("YÖN", heading, accent, textColor, mutedColor)
+            DetailChip("HASSAS", accuracy, accent, textColor, mutedColor)
+            DetailChip("RAKIM", altitude, accent, textColor, mutedColor)
+            DetailChip("YOL", trip, accent, textColor, mutedColor)
+            DetailChip("HAVA", weather, accent, textColor, mutedColor)
+        }
+    }
+}
+
+@Composable
+private fun DetailChip(
+    label: String,
+    value: String,
+    accent: Color,
+    textColor: Color,
+    mutedColor: Color,
+) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+            ),
+            color = accent,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = textColor,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun headingShortTr(headingDeg: Float): String {
+    val dirs = arrayOf("K", "KD", "D", "GD", "G", "GB", "B", "KB")
+    val index = (((headingDeg % 360f) + 360f) % 360f / 45f).roundToInt() % dirs.size
+    return "${dirs[index]} ${headingDeg.roundToInt()}°"
 }
 
 @Composable
