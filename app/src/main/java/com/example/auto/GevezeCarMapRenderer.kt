@@ -5,8 +5,6 @@ import android.app.Presentation
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -40,18 +38,6 @@ import kotlin.math.roundToInt
 private val CAR_DEFAULT_TURKEY = GeoPoint(39.92077, 32.85411)
 private const val TILT_3D_DEGREES = 36f
 
-private fun createCarDarkFilter(): ColorMatrixColorFilter {
-    val matrix = ColorMatrix(
-        floatArrayOf(
-            -0.82f, 0f, 0f, 0f, 212f,
-            0f, -0.78f, 0f, 0f, 216f,
-            0f, 0f, -0.68f, 0f, 224f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    )
-    return ColorMatrixColorFilter(matrix)
-}
-
 /**
  * Renders the live interactive OSMDroid MapView in overscanned 3D perspective driving tilt
  * with atmospheric horizon fade and the landscape-mirrored Geveze cockpit HUD directly onto
@@ -84,7 +70,6 @@ class GevezeCarMapRenderer(
         private set
 
     private var latestSnapshot: CarCockpitSnapshot = CarCockpitSnapshot()
-    private val darkFilter = createCarDarkFilter()
     private var fallbackSurface: android.view.Surface? = null
     private var fallbackWidth: Int = 0
     private var fallbackHeight: Int = 0
@@ -415,7 +400,7 @@ class GevezeCarMapRenderer(
             satelliteLayer = useSatellite,
             darkTiles = dark,
             lightFilter = null,
-            darkFilter = if (dark) darkFilter else null,
+            darkFilter = null,
         )
     }
 
@@ -472,10 +457,10 @@ class GevezeCarMapRenderer(
             userMarker?.apply {
                 isEnabled = true
                 position = pt
-                rotation = if (is3dMode && (nav.isNavigating || gps.speedKmh >= 4f)) 0f else -gps.headingDeg
+                rotation = if (!gps.hasHeading || (is3dMode && (nav.isNavigating || gps.speedKmh >= 4f))) 0f else -gps.headingDeg
             }
             if (followGps) {
-                if (is3dMode && (nav.isNavigating || gps.speedKmh >= 4f)) {
+                if (gps.hasHeading && is3dMode && (nav.isNavigating || gps.speedKmh >= 4f)) {
                     map.mapOrientation = -gps.headingDeg
                 } else if (!is3dMode) {
                     map.mapOrientation = 0f

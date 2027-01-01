@@ -199,7 +199,7 @@ fun EvProDashboardLayout(
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("K", "D", "G", "B").forEach { dir ->
-                                val active = state.gpsTelemetry.hasFix && headingLabel(state.gpsTelemetry.headingDeg).startsWith(dir)
+                                val active = state.gpsTelemetry.hasHeading && headingLabel(state.gpsTelemetry.headingDeg).startsWith(dir)
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
@@ -295,7 +295,7 @@ fun EvProDashboardLayout(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        EvMiniMetric("YÖN", if (state.gpsTelemetry.hasFix) headingLabel(state.gpsTelemetry.headingDeg) else "--")
+                        EvMiniMetric("YÖN", if (state.gpsTelemetry.hasHeading) headingLabel(state.gpsTelemetry.headingDeg) else "--")
                         EvMiniMetric(
                             "HASSASİYET",
                             state.gpsTelemetry.accuracyMeters?.let { "±${it.roundToInt()}m" } ?: "--",

@@ -627,7 +627,7 @@ fun FullScreenSquareCockpit(
                 }
 
                 CockpitDetailStrip(
-                    heading = if (state.gpsTelemetry.hasFix) headingLabel else "—",
+                    heading = if (state.gpsTelemetry.hasHeading) headingLabel else "—",
                     accuracy = state.gpsTelemetry.accuracyMeters?.let { "±${it.roundToInt()} m" } ?: "GPS yok",
                     altitude = state.gpsTelemetry.altitudeMeters?.let { "${it.roundToInt()} m" } ?: "rakım —",
                     trip = "%.1f km".format(state.gpsTelemetry.tripDistanceKm),
