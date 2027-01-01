@@ -8,19 +8,22 @@ import org.osmdroid.util.MapTileIndex
 
 class HdMapTilesTest {
     @Test
-    fun voyagerUsesRetinaTiles() {
+    fun streetMapUsesEsriRowColumnOrder() {
         val index = MapTileIndex.getTileIndex(12, 2370, 1536)
         val url = HdMapTiles.voyager.getTileURLString(index)
-        assertTrue(url.contains("/12/2370/1536@2x.png"))
-        assertEquals(512, HdMapTiles.voyager.tileSizePixels)
+        assertTrue(url.endsWith("/12/1536/2370"))
+        assertTrue(url.contains("World_Street_Map"))
+        assertEquals(256, HdMapTiles.voyager.tileSizePixels)
     }
 
     @Test
-    fun darkMapUsesRetinaTiles() {
+    fun darkMapUsesEsriCanvas() {
         val index = MapTileIndex.getTileIndex(14, 9500, 6100)
         val url = HdMapTiles.dark.getTileURLString(index)
-        assertTrue(url.endsWith("/14/9500/6100@2x.png"))
-        assertEquals(512, HdMapTiles.dark.tileSizePixels)
+        assertTrue(url.endsWith("/14/6100/9500"))
+        assertTrue(url.contains("World_Dark_Gray_Base"))
+        assertEquals(256, HdMapTiles.dark.tileSizePixels)
+        assertEquals(16, HdMapTiles.dark.maximumZoomLevel)
     }
 
     @Test

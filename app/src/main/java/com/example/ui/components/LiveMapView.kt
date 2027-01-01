@@ -199,12 +199,12 @@ fun LiveMapView(
     val markerDensity = context.resources.displayMetrics.density
     val navPuckIcon = remember(context, markerDensity) { createNavigationPuckDrawable(context, markerDensity) }
     val destinationPin = remember(context, markerDensity) {
-        val pin = (28f * markerDensity).toInt().coerceAtLeast(42)
+        val pin = (28f * markerDensity).toInt().coerceAtLeast(1)
         GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setSize(pin, pin)
             setColor(AndroidColor.rgb(255, 77, 90))
-            setStroke((3.5f * markerDensity).toInt().coerceAtLeast(5), AndroidColor.WHITE)
+            setStroke((3.5f * markerDensity).toInt().coerceAtLeast(1), AndroidColor.WHITE)
         }
     }
 
@@ -605,7 +605,7 @@ fun LiveMapView(
                                 text = when {
                                     !telemetry.locationLabel.isNullOrBlank() -> telemetry.locationLabel
                                     telemetry.hasFix && telemetry.latitude != null && telemetry.longitude != null ->
-                                        "%.4f, %.4f".format(telemetry.latitude, telemetry.longitude)
+                                        "%.4f, %.4f".format(Locale.US, telemetry.latitude, telemetry.longitude)
                                     else -> "Ankara • Canlı Harita"
                                 },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -905,7 +905,7 @@ private fun formatDistance(meters: Double): String {
 }
 
 private fun createNavigationPuckDrawable(context: android.content.Context, density: Float): BitmapDrawable {
-    val size = (56f * density).toInt().coerceAtLeast(112)
+    val size = (56f * density).toInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     bitmap.density = context.resources.displayMetrics.densityDpi
     val canvas = Canvas(bitmap)

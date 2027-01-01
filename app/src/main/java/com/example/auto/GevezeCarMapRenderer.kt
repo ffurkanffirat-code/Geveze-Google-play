@@ -161,10 +161,10 @@ class GevezeCarMapRenderer(
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                     icon = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
-                        val pin = (32f * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+                        val pin = (32f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
                         setSize(pin, pin)
                         setColor(AndroidColor.rgb(255, 77, 90))
-                        setStroke((3.5f * context.resources.displayMetrics.density).toInt().coerceAtLeast(6), AndroidColor.WHITE)
+                        setStroke((3.5f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1), AndroidColor.WHITE)
                     }
                     isEnabled = false
                 }
@@ -311,7 +311,7 @@ class GevezeCarMapRenderer(
         if (!scaleFactor.isFinite() || scaleFactor <= 0f) return
         val map = mapView ?: return
         val delta = log2(scaleFactor.toDouble())
-        map.controller.setZoom((map.zoomLevelDouble + delta).coerceIn(3.0, 19.0))
+        map.controller.setZoom((map.zoomLevelDouble + delta).coerceIn(map.minZoomLevel, map.maxZoomLevel))
     }
 
     fun zoomIn() {
@@ -502,7 +502,7 @@ class GevezeCarMapRenderer(
 
     private fun createCarPuckDrawable(context: android.content.Context): BitmapDrawable {
         val density = context.resources.displayMetrics.density
-        val size = (64f * density).toInt().coerceAtLeast(128)
+        val size = (64f * density).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         bitmap.density = context.resources.displayMetrics.densityDpi
         val canvas = Canvas(bitmap)

@@ -116,8 +116,14 @@ object GevezeAutoSupport {
 
     fun parseNavigateIntent(intent: Intent?): GeoNavQuery? {
         if (intent == null) return null
-        val data = intent.data ?: return intent.getStringExtra("query")?.let { GeoNavQuery(searchQuery = it) }
-        return parseGeoUri(data)
+        val data = intent.data
+        if (data != null) return parseGeoUri(data)
+        // A bare query extra is accepted only from the car navigation action.
+        // The exported phone activity must not start a route from an arbitrary extra.
+        if (intent.action == "androidx.car.app.action.NAVIGATE") {
+            return intent.getStringExtra("query")?.let { GeoNavQuery(searchQuery = it) }
+        }
+        return null
     }
 
     fun parseGeoUri(uri: Uri): GeoNavQuery? {

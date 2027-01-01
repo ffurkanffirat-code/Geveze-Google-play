@@ -85,11 +85,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 vm.handleExternalNavigateIntent(intent)
                 // Drop the geo payload so activity recreation does not restart a stopped route.
-                if (intent?.data != null || intent?.getStringExtra("query") != null) {
-                    setIntent(Intent(intent).apply {
-                        data = null
-                        removeExtra("query")
-                    })
+                if (intent?.data != null) {
+                    setIntent(Intent(intent).apply { data = null })
                 }
             }
 
@@ -115,11 +112,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         ViewModelProvider(this)[MainViewModel::class.java].handleExternalNavigateIntent(intent)
-        if (intent.data != null || intent.getStringExtra("query") != null) {
-            setIntent(Intent(intent).apply {
-                data = null
-                removeExtra("query")
-            })
+        if (intent.data != null) {
+            setIntent(Intent(intent).apply { data = null })
         }
     }
 }
