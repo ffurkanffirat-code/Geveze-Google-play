@@ -54,13 +54,14 @@ class YolMedyaApp : Application() {
 
             Configuration.getInstance().apply {
                 load(this@YolMedyaApp, prefs)
-                userAgentValue = "YolMedya/1.0 ($packageName)"
+                userAgentValue = "Geveze/8.0 ($packageName)"
                 osmdroidBasePath = baseDir
                 osmdroidTileCache = tileCacheDir
-                tileFileSystemCacheMaxBytes = 128L * 1024L * 1024L
-                tileFileSystemCacheTrimBytes = 96L * 1024L * 1024L
-                tileDownloadThreads = 4
-                tileFileSystemThreads = 4
+                tileFileSystemCacheMaxBytes = 320L * 1024L * 1024L
+                tileFileSystemCacheTrimBytes = 240L * 1024L * 1024L
+                tileDownloadThreads = 8
+                tileFileSystemThreads = 6
+                expirationExtendedDuration = 1000L * 60L * 60L * 24L * 14L
                 isDebugMapView = false
             }
         }

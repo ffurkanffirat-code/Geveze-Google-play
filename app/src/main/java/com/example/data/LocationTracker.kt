@@ -157,6 +157,7 @@ class LocationTracker(private val context: Context) {
         val smoothedKmh = if (rawKmh < 1.2f) 0f else rawKmh
         val heading = if (location.hasBearing()) location.bearing else _telemetry.value.headingDeg
         val accuracy = if (location.hasAccuracy()) location.accuracy else null
+        val altitude = if (location.hasAltitude()) location.altitude else _telemetry.value.altitudeMeters
 
         var deltaKm = 0f
         val prevLoc = lastDistanceLocation
@@ -190,6 +191,7 @@ class LocationTracker(private val context: Context) {
                 tripDistanceKm = current.tripDistanceKm + deltaKm,
                 headingDeg = heading,
                 accuracyMeters = accuracy,
+                altitudeMeters = altitude,
                 hasFix = true,
                 permissionGranted = true,
                 gpsEnabled = true,

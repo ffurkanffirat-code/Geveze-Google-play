@@ -52,6 +52,7 @@ data class GpsTelemetry(
     val tripDistanceKm: Float = 0f,
     val headingDeg: Float = 0f,
     val accuracyMeters: Float? = null,
+    val altitudeMeters: Double? = null,
     val hasFix: Boolean = false,
     val permissionGranted: Boolean = false,
     val gpsEnabled: Boolean = true,

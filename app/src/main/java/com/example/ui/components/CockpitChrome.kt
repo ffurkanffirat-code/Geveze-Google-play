@@ -171,7 +171,7 @@ fun CockpitTopBar(
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = "Auto",
+                        text = "Auto · HD",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
