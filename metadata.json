@@ -1,0 +1,6 @@
+{
+  "name": "Geveze",
+  "description": "Hey Geveze sesli asistanlı, tam ekran uydu haritalı araç multimedya kokpiti: sesli navigasyon, GPS hız göstergesi, canlı Türkiye radyo/TV, YouTube, YouTube Music ve mola hatırlatıcı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

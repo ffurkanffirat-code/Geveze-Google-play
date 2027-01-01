@@ -1,0 +1,47 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Obsidian Cockpit (Dark / Night Mode)
+val CockpitBgDark = Color(0xFF06080B)
+val CockpitSurfaceDark = Color(0xFF0D1117)
+val CockpitSurfaceElevatedDark = Color(0xFF151B24)
+val CockpitSurfaceHighDark = Color(0xFF1E2633)
+val CockpitBorderDark = Color(0xFF283242)
+val CockpitOnBgDark = Color(0xFFF4F6F9)
+val CockpitOnSurfaceMutedDark = Color(0xFF9AA7B8)
+
+// Daylight Cockpit (Light / Day Mode)
+val CockpitBgLight = Color(0xFFEEF2F6)
+val CockpitSurfaceLight = Color(0xFFFFFFFF)
+val CockpitSurfaceElevatedLight = Color(0xFFE3EAF2)
+val CockpitSurfaceHighLight = Color(0xFFD5E0EC)
+val CockpitBorderLight = Color(0xFFBCCAD9)
+val CockpitOnBgLight = Color(0xFF0B1320)
+val CockpitOnSurfaceMutedLight = Color(0xFF475B72)
+
+// Luxury Panoramic Cockpit Accents (Warm Ember + Navigation Blue)
+val AmberGlow = Color(0xFFFFC178)
+val AmberWarm = Color(0xFFFF8A34)
+val AmberDeep = Color(0xFF3A1E0C)
+val AmberSoft = Color(0x2EFFA854)
+val NavBlue = Color(0xFF38BDF8)
+val NavBlueSoft = Color(0x2938BDF8)
+val SmokedGlass = Color(0xC2101318)
+val SmokedGlassLight = Color(0xE6FFFFFF)
+val SmokedGlassBorder = Color(0x26FFFFFF)
+val SmokedGlassSlate = Color(0xCC111927)
+
+// Semantic Status Accents
+val TelemetryCyan = Color(0xFF38BDF8)
+val TelemetryCyanDark = Color(0xFF007EA7)
+val TelemetryCyanSoft = Color(0x2638BDF8)
+val LiveCrimson = Color(0xFFFF3B4E)
+val LiveCrimsonDark = Color(0xFFD11F33)
+val LiveCrimsonSoft = Color(0x29FF3B4E)
+val PopularAmber = Color(0xFFFFB454)
+val PopularAmberSoft = Color(0x26FFB454)
+val ActiveEmerald = Color(0xFF22E58B)
+val ActiveEmeraldSoft = Color(0x2622E58B)
+val YouTubeRed = Color(0xFFFF1E38)
+val SpeedOrange = Color(0xFFFF7A1A)
