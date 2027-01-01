@@ -108,12 +108,14 @@ class GevezeDriveService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, GevezeDriveService::class.java)
+            // startForegroundService can be rejected while the phone UI is in the background.
+            // Callers still keep GPS through LocationTracker holders if this start fails.
             runCatching { ContextCompat.startForegroundService(context, intent) }
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, GevezeDriveService::class.java).setAction(ACTION_STOP)
-            runCatching { context.startService(intent) }
+            // stopService works from the background; startService(ACTION_STOP) does not.
+            runCatching { context.stopService(Intent(context, GevezeDriveService::class.java)) }
         }
     }
 }

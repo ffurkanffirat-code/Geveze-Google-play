@@ -48,4 +48,14 @@ class GevezeAutoSupportTest {
         )
         assertEquals(2, maneuver.roundaboutExitNumber)
     }
+
+    @Test
+    fun maneuverEstimateUsesStepShareOfTrip() {
+        val nav = com.example.data.NavigationState(
+            distanceToNextTurnMeters = 250.0,
+            remainingDistanceMeters = 1000.0,
+            remainingDurationSeconds = 200.0,
+        )
+        assertEquals(50L, GevezeAutoSupport.maneuverRemainingSeconds(nav))
+    }
 }

@@ -35,7 +35,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlin.math.roundToInt
 
 /**
@@ -100,35 +103,47 @@ class GevezeNavigationScreen(
             }
         }
         handleNavigateIntent(initialNavigateIntent)
+        lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    scope.cancel()
+                }
+            },
+        )
     }
 
     fun handleNavigateIntent(intent: Intent?) {
         val query = GevezeAutoSupport.parseNavigateIntent(intent) ?: return
-        val gps = container.locationTracker.telemetry.value
         scope.launch {
+            val fix = container.locationTracker.awaitCoordinates()
+            if (fix == null) {
+                container.navigationRepository.reportMissingOrigin()
+                invalidate()
+                return@launch
+            }
             val direct = GevezeAutoSupport.suggestionFromQuery(query)
             if (direct != null) {
                 container.navigationRepository.startNavigationTo(
                     destination = direct,
-                    originLat = gps.latitude,
-                    originLon = gps.longitude,
+                    originLat = fix.first,
+                    originLon = fix.second,
                 )
                 invalidate()
                 return@launch
             }
             val search = query.searchQuery?.trim().orEmpty()
             if (search.length >= 2) {
-                container.navigationRepository.searchDestinations(
+                val results = container.navigationRepository.searchDestinations(
                     query = search,
-                    originLat = gps.latitude,
-                    originLon = gps.longitude,
+                    originLat = fix.first,
+                    originLon = fix.second,
                     nearByBias = false,
                 )
-                container.navigationRepository.state.value.searchResults.firstOrNull()?.let { dest ->
+                results.firstOrNull()?.let { dest ->
                     container.navigationRepository.startNavigationTo(
                         destination = dest,
-                        originLat = gps.latitude,
-                        originLon = gps.longitude,
+                        originLat = fix.first,
+                        originLon = fix.second,
                     )
                 }
                 invalidate()
@@ -415,13 +430,12 @@ class GevezeSearchScreen(carContext: CarContext) : Screen(carContext) {
         invalidate()
         val gps = locationTracker.telemetry.value
         scope.launch {
-            navRepo.searchDestinations(
+            results = navRepo.searchDestinations(
                 query = clean,
                 originLat = gps.latitude,
                 originLon = gps.longitude,
                 nearByBias = clean.contains("istasyon", true) || clean.contains("dinlenme", true) || clean.contains("hastane", true),
             )
-            results = navRepo.state.value.searchResults
             isLoading = false
             invalidate()
         }
@@ -466,6 +480,13 @@ class GevezeRadioScreen(carContext: CarContext) : Screen(carContext) {
         scope.launch {
             runCatching { app.container.channelsRepository.refreshRadiosByPopularity() }
         }
+        lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    scope.cancel()
+                }
+            },
+        )
     }
 
     override fun onGetTemplate(): Template {

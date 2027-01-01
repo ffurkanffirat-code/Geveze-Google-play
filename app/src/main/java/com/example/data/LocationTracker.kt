@@ -22,7 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -112,6 +114,20 @@ class LocationTracker(private val context: Context) {
                     Looper.getMainLooper(),
                 )
             }
+        }
+    }
+
+    fun hasHolder(holder: String): Boolean = holder in trackingHolders
+
+    suspend fun awaitCoordinates(timeoutMs: Long = 10_000L): Pair<Double, Double>? {
+        telemetry.value.let { current ->
+            val lat = current.latitude
+            val lon = current.longitude
+            if (lat != null && lon != null) return lat to lon
+        }
+        return withTimeoutOrNull(timeoutMs) {
+            val fix = telemetry.first { it.latitude != null && it.longitude != null }
+            fix.latitude!! to fix.longitude!!
         }
     }
 

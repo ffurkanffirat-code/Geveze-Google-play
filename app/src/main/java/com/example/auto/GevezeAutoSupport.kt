@@ -84,14 +84,15 @@ object GevezeAutoSupport {
                 .setManeuver(mapManeuver(next))
                 .setRoad(next.roadName)
                 .build()
+            val stepSeconds = maneuverRemainingSeconds(nav)
             val stepEstimate = TravelEstimate.Builder(
                 distanceForCar(nav.distanceToNextTurnMeters),
                 DateTimeWithZone.create(
-                    System.currentTimeMillis() + max(nav.remainingDurationSeconds, 0.0).toLong() * 1000L,
+                    System.currentTimeMillis() + stepSeconds * 1000L,
                     TimeZone.getDefault(),
                 ),
             )
-                .setRemainingTimeSeconds(nav.remainingDurationSeconds.toLong().coerceAtLeast(0L))
+                .setRemainingTimeSeconds(stepSeconds)
                 .build()
             builder.addStep(step, stepEstimate)
             if (next.roadName.isNotBlank()) {
@@ -99,6 +100,18 @@ object GevezeAutoSupport {
             }
         }
         return builder.build()
+    }
+
+    fun maneuverRemainingSeconds(nav: NavigationState): Long {
+        val tripMeters = nav.remainingDistanceMeters
+        val tripSeconds = nav.remainingDurationSeconds.coerceAtLeast(0.0)
+        val stepMeters = nav.distanceToNextTurnMeters.coerceAtLeast(0.0)
+        val seconds = if (tripMeters > 1.0) {
+            tripSeconds * (stepMeters / tripMeters)
+        } else {
+            nav.nextStep?.durationSeconds ?: 0.0
+        }
+        return seconds.toLong().coerceAtLeast(0L)
     }
 
     fun parseNavigateIntent(intent: Intent?): GeoNavQuery? {

@@ -84,6 +84,13 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 vm.handleExternalNavigateIntent(intent)
+                // Drop the geo payload so activity recreation does not restart a stopped route.
+                if (intent?.data != null || intent?.getStringExtra("query") != null) {
+                    setIntent(Intent(intent).apply {
+                        data = null
+                        removeExtra("query")
+                    })
+                }
             }
 
             LaunchedEffect(state.orientationMode) {
@@ -108,6 +115,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         ViewModelProvider(this)[MainViewModel::class.java].handleExternalNavigateIntent(intent)
+        if (intent.data != null || intent.getStringExtra("query") != null) {
+            setIntent(Intent(intent).apply {
+                data = null
+                removeExtra("query")
+            })
+        }
     }
 }
 
@@ -202,7 +215,15 @@ private fun YolMedyaRoot(
     }
 
     LaunchedEffect(Unit) {
-        if (!state.gpsTelemetry.permissionGranted) {
+        val fineGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            view.context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarseGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            view.context,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
             requestLocationPermissions()
         }
     }

@@ -281,6 +281,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
                 maybeSpeakNextTurn(nav)
             }
         }
+        viewModelScope.launch {
+            prefsRepo.appIconOption.collect { option ->
+                AppIconManager.applyIcon(getApplication(), option)
+            }
+        }
     }
 
     override fun onInit(status: Int) {
@@ -597,8 +602,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
 
     fun handleExternalNavigateIntent(intent: android.content.Intent?) {
         val query = com.example.auto.GevezeAutoSupport.parseNavigateIntent(intent) ?: return
-        val gps = locationTracker.telemetry.value
         viewModelScope.launch {
+            val fix = locationTracker.awaitCoordinates()
+            if (fix == null) {
+                navRepo.reportMissingOrigin()
+                return@launch
+            }
             val direct = com.example.auto.GevezeAutoSupport.suggestionFromQuery(query)
             if (direct != null) {
                 startNavigationTo(direct)
@@ -606,13 +615,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
             }
             val search = query.searchQuery?.trim().orEmpty()
             if (search.length >= 2) {
-                navRepo.searchDestinations(
+                val results = navRepo.searchDestinations(
                     query = search,
-                    originLat = gps.latitude,
-                    originLon = gps.longitude,
+                    originLat = fix.first,
+                    originLon = fix.second,
                     nearByBias = false,
                 )
-                navRepo.state.value.searchResults.firstOrNull()?.let { startNavigationTo(it) }
+                results.firstOrNull()?.let { startNavigationTo(it) }
             }
         }
     }
@@ -638,7 +647,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         lastSpokenStepKey = null
         tts?.stop()
         navRepo.stopNavigation()
-        GevezeDriveService.stop(getApplication())
+        if (!locationTracker.hasHolder(LocationTracker.HOLDER_AUTO)) {
+            GevezeDriveService.stop(getApplication())
+        }
     }
 
     fun clearNavigationSearch() {
@@ -848,13 +859,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), T
         val nearBy = query.contains("istasyonu") || query.contains("dinlenme") || query.contains("hastane")
         selectTab(MediaTab.DASHBOARD)
         viewModelScope.launch {
-            navRepo.searchDestinations(
+            val best = navRepo.searchDestinations(
                 query = query,
                 originLat = gps.latitude,
                 originLon = gps.longitude,
                 nearByBias = nearBy,
-            )
-            val best = navRepo.state.value.searchResults.firstOrNull()
+            ).firstOrNull()
             if (best == null) {
                 respondByVoice("$query için sonuç bulamadım.")
                 return@launch

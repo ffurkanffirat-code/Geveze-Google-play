@@ -139,6 +139,7 @@ class GevezeCarMapRenderer(
 
         val started = runCatching { startVirtualMap(surfaceContainer) }.getOrDefault(false)
         if (!started) {
+            tearDownSurface()
             fallbackSurface = surface
             fallbackWidth = width
             fallbackHeight = height
