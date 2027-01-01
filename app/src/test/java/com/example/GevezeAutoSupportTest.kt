@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.net.Uri
 import com.example.auto.GevezeAutoSupport
 import com.example.data.ManeuverType
@@ -31,6 +32,18 @@ class GevezeAutoSupportTest {
         val query = GevezeAutoSupport.parseGeoUri(Uri.parse("geo:0,0?q=Ankara"))
         assertEquals("Ankara", query?.searchQuery)
         assertNull(query?.latitude)
+    }
+
+    @Test
+    fun bareQueryExtraDoesNotStartNavigation() {
+        val intent = Intent(Intent.ACTION_MAIN).putExtra("query", "Ankara")
+        assertNull(GevezeAutoSupport.parseNavigateIntent(intent))
+    }
+
+    @Test
+    fun geoViewIntentStartsFromUri() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=Ankara"))
+        assertEquals("Ankara", GevezeAutoSupport.parseNavigateIntent(intent)?.searchQuery)
     }
 
     @Test
