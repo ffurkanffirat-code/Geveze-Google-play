@@ -311,7 +311,7 @@ class GevezeCarMapRenderer(
         if (!scaleFactor.isFinite() || scaleFactor <= 0f) return
         val map = mapView ?: return
         val delta = log2(scaleFactor.toDouble())
-        map.controller.setZoom((map.zoomLevelDouble + delta).coerceIn(3.0, 19.0))
+        map.controller.setZoom((map.zoomLevelDouble + delta).coerceIn(map.minZoomLevel, map.maxZoomLevel))
     }
 
     fun zoomIn() {

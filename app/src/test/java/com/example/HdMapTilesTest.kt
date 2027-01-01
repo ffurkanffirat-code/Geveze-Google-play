@@ -23,6 +23,7 @@ class HdMapTilesTest {
         assertTrue(url.endsWith("/14/6100/9500"))
         assertTrue(url.contains("World_Dark_Gray_Base"))
         assertEquals(256, HdMapTiles.dark.tileSizePixels)
+        assertEquals(16, HdMapTiles.dark.maximumZoomLevel)
     }
 
     @Test

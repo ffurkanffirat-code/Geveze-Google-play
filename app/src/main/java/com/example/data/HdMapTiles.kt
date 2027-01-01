@@ -24,13 +24,14 @@ object HdMapTiles {
     val dark: OnlineTileSourceBase = esriSource(
         name = "EsriDarkGrayHd",
         service = "Canvas/World_Dark_Gray_Base",
-        maxZoom = 19,
+        // Esri returns a "Map data not yet available" tile above this level.
+        maxZoom = 16,
     )
 
     private val darkPlaces: OnlineTileSourceBase = esriSource(
         name = "EsriDarkGrayLabelsHd",
         service = "Canvas/World_Dark_Gray_Reference",
-        maxZoom = 19,
+        maxZoom = 16,
     )
 
     val satellite: OnlineTileSourceBase = esriSource(
@@ -42,13 +43,13 @@ object HdMapTiles {
     private val satelliteRoads: OnlineTileSourceBase = esriSource(
         name = "EsriWorldTransportationHd",
         service = "Reference/World_Transportation",
-        maxZoom = 19,
+        maxZoom = 18,
     )
 
     private val satellitePlaces: OnlineTileSourceBase = esriSource(
         name = "EsriWorldPlacesHd",
         service = "Reference/World_Boundaries_and_Places",
-        maxZoom = 19,
+        maxZoom = 16,
     )
 
     private val overlayBags = WeakHashMap<MapView, List<TilesOverlay>>()
@@ -88,6 +89,12 @@ object HdMapTiles {
             }
         }
         map.isTilesScaledToDpi = true
+        // Night canvas tiles stop at 16. Street and satellite imagery continue to 19.
+        val maxZoom = if (!satelliteLayer && darkTiles) 16.0 else 19.0
+        map.maxZoomLevel = maxZoom
+        if (map.zoomLevelDouble > maxZoom) {
+            map.controller.setZoom(maxZoom)
+        }
         map.overlayManager.tilesOverlay.loadingBackgroundColor =
             if (darkTiles || satelliteLayer) Color.rgb(12, 20, 32) else Color.rgb(242, 241, 236)
         map.overlayManager.tilesOverlay.loadingLineColor =
